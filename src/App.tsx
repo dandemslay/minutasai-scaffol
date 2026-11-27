@@ -1,0 +1,558 @@
+import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { open, save } from "@tauri-apps/plugin-dialog";
+
+type Tab = "grabar" | "transcribir" | "minuta" | "ajustes";
+type Role = { file: string; id: string; name: string; content: string };
+type Settings = { provider: string; base_url: string; model: string };
+type ModelInfo = { id: string; label: string; installed: boolean };
+type Segment = { start_ms: number; end_ms: number; text: string };
+type Transcript = { text: string; segments: Segment[]; txt_path: string; srt_path: string };
+
+const steps: { id: Tab; label: string; hint: string }[] = [
+  { id: "grabar", label: "Grabar", hint: "Audio del sistema" },
+  { id: "transcribir", label: "Transcribir", hint: "Whisper local o API" },
+  { id: "minuta", label: "Minuta", hint: "Según el rol" },
+];
+
+function fmt(total: number) {
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function Recorder({ onFile }: { onFile: (path: string) => void }) {
+  const [recording, setRecording] = useState(false);
+  const [secs, setSecs] = useState(0);
+  const [file, setFile] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearInterval(timer.current), []);
+
+  async function start() {
+    setError(null);
+    try {
+      const path = await invoke<string>("start_recording");
+      setFile(path);
+      setSecs(0);
+      setRecording(true);
+      timer.current = window.setInterval(() => setSecs((s) => s + 1), 1000);
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  async function stop() {
+    window.clearInterval(timer.current);
+    try {
+      const path = await invoke<string>("stop_recording");
+      setFile(path);
+      onFile(path);
+    } catch (e) {
+      setError(String(e));
+    }
+    setRecording(false);
+  }
+
+  return (
+    <section>
+      <h2>Grabar el audio del computador</h2>
+      <p className="muted">
+        Captura lo que suena por los parlantes. Avisa a los participantes que la reunión se está grabando.
+      </p>
+      <div className={`clock ${recording ? "live" : ""}`}>
+        <span className="dot" aria-hidden="true" />
+        <span className="time">{fmt(secs)}</span>
+      </div>
+      {recording ? (
+        <button className="btn stop" onClick={stop}>Detener grabación</button>
+      ) : (
+        <button className="btn rec" onClick={start}>Iniciar grabación</button>
+      )}
+      {file && <p className="path">Archivo: {file}</p>}
+      {error && <p className="error">{error}</p>}
+    </section>
+  );
+}
+
+function stamp(ms: number) {
+  return fmt(Math.floor(ms / 1000));
+}
+
+function Transcribe({
+  initialFile,
+  onDone,
+}: {
+  initialFile: string | null;
+  onDone: (t: Transcript) => void;
+}) {
+  const [file, setFile] = useState<string | null>(initialFile);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [model, setModel] = useState("small");
+  const [language, setLanguage] = useState("es");
+  const [engine, setEngine] = useState("local");
+  const [status, setStatus] = useState("");
+  const [pct, setPct] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<Transcript | null>(null);
+  const busy = status !== "";
+
+  async function refreshModels() {
+    setModels(await invoke<ModelInfo[]>("list_models"));
+  }
+
+  useEffect(() => {
+    refreshModels().catch((e) => setError(String(e)));
+    const off = listen<{ id: string; downloaded: number; total: number }>("model-progress", (ev) => {
+      const { downloaded, total } = ev.payload;
+      setPct(total > 0 ? Math.round((downloaded / total) * 100) : null);
+    });
+    const off2 = listen<{ done: number; total: number }>("transcribe-progress", (ev) => {
+      if (ev.payload.done < ev.payload.total) {
+        setStatus(`Transcribiendo en la nube: parte ${ev.payload.done + 1} de ${ev.payload.total}`);
+      }
+    });
+    return () => {
+      off.then((fn) => fn());
+      off2.then((fn) => fn());
+    };
+  }, []);
+
+  async function choose() {
+    const picked = await open({
+      multiple: false,
+      filters: [{ name: "Audio y video", extensions: ["wav", "mp3", "m4a", "flac", "ogg", "mp4", "mkv", "mov", "webm"] }],
+    });
+    if (typeof picked === "string") setFile(picked);
+  }
+
+  async function run() {
+    if (!file) return;
+    setError(null);
+    setResult(null);
+    try {
+      if (engine === "local" && !models.find((m) => m.id === model)?.installed) {
+        setStatus("Descargando el modelo (solo la primera vez)");
+        setPct(0);
+        await invoke("download_model", { id: model });
+        await refreshModels();
+        setPct(null);
+      }
+      setStatus("Preparando el audio con ffmpeg");
+      const wav = await invoke<string>("prepare_audio", { input: file });
+      let t: Transcript;
+      if (engine === "local") {
+        setStatus("Transcribiendo. Puede tardar según el modelo y tu procesador");
+        t = await invoke<Transcript>("transcribe", { audioPath: wav, model, language });
+      } else {
+        setStatus("Enviando el audio al proveedor");
+        t = await invoke<Transcript>("transcribe_api", { audioPath: wav, engine, language });
+      }
+      setResult(t);
+      onDone(t);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setStatus("");
+      setPct(null);
+    }
+  }
+
+  return (
+    <section>
+      <h2>Transcribir</h2>
+      <p className="muted">Usa tu última grabación o elige un audio o video. Todo se procesa en tu equipo.</p>
+      <div className="row">
+        <button className="btn" onClick={choose} disabled={busy}>Elegir archivo</button>
+        <span className="path">{file ?? "Ningún archivo seleccionado"}</span>
+      </div>
+      <label>Motor
+        <select value={engine} onChange={(e) => setEngine(e.target.value)} disabled={busy}>
+          <option value="local">Whisper local (privado, sin token)</option>
+          <option value="groq">Groq (nube)</option>
+          <option value="huggingface">Hugging Face (nube)</option>
+          <option value="openai">OpenAI (nube, de pago)</option>
+        </select>
+      </label>
+      {engine !== "local" && (
+        <p className="muted">
+          El audio se envía al proveedor elegido y usa el token guardado en Ajustes para ese proveedor.
+        </p>
+      )}
+      <div className="row two">
+        {engine === "local" ? <label>Modelo
+          <select value={model} onChange={(e) => setModel(e.target.value)} disabled={busy}>
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}{m.installed ? "" : " (se descarga)"}
+              </option>
+            ))}
+          </select>
+        </label> : <div />}
+        <label>Idioma
+          <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={busy}>
+            <option value="es">Español</option>
+            <option value="en">Inglés</option>
+            <option value="auto">Detectar</option>
+          </select>
+        </label>
+      </div>
+      <button className="btn rec" onClick={run} disabled={busy || !file}>Transcribir</button>
+      {busy && (
+        <p className="muted" role="status">
+          {status}
+          {pct !== null ? ` (${pct}%)` : "…"}
+        </p>
+      )}
+      {error && <p className="error">{error}</p>}
+      {result && (
+        <>
+          <p className="path">Guardado en: {result.txt_path} y {result.srt_path}</p>
+          <ul className="segments">
+            {result.segments.map((s, i) => (
+              <li key={i}>
+                <time>{stamp(s.start_ms)}</time>
+                <span>{s.text}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+const PRESETS: Record<string, { label: string; base_url: string; model: string; needsToken: boolean }> = {
+  groq: { label: "Groq", base_url: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", needsToken: true },
+  gemini: { label: "Google Gemini", base_url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash", needsToken: true },
+  openai: { label: "OpenAI (de pago)", base_url: "https://api.openai.com/v1", model: "gpt-4o-mini", needsToken: true },
+  openrouter: { label: "OpenRouter", base_url: "https://openrouter.ai/api/v1", model: "meta-llama/llama-3.3-70b-instruct:free", needsToken: true },
+  huggingface: { label: "Hugging Face", base_url: "https://router.huggingface.co/v1", model: "meta-llama/Llama-3.3-70B-Instruct", needsToken: true },
+  ollama: { label: "Ollama (local)", base_url: "http://localhost:11434/v1", model: "llama3.1", needsToken: false },
+  lmstudio: { label: "LM Studio (local)", base_url: "http://localhost:1234/v1", model: "", needsToken: false },
+  custom: { label: "Personalizado", base_url: "", model: "", needsToken: true },
+};
+
+const stripFront = (t: string) => t.replace(/^---[\s\S]*?---\s*/, "");
+const slug = (t: string) =>
+  t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+function SettingsPanel() {
+  const [s, setS] = useState<Settings>({ provider: "groq", base_url: PRESETS.groq.base_url, model: PRESETS.groq.model });
+  const [hasToken, setHasToken] = useState(false);
+  const [token, setToken] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    invoke<Settings>("get_settings")
+      .then((v) => v.provider && setS(v))
+      .catch((e) => setError(String(e)));
+  }, []);
+
+  useEffect(() => {
+    invoke<boolean>("has_token", { provider: s.provider })
+      .then(setHasToken)
+      .catch(() => setHasToken(false));
+  }, [s.provider]);
+
+  function changeProvider(id: string) {
+    const p = PRESETS[id];
+    setS({ provider: id, base_url: p.base_url, model: p.model });
+    setMsg(null);
+  }
+
+  async function saveAll() {
+    setError(null);
+    try {
+      await invoke("save_settings", { settings: s });
+      if (token) {
+        await invoke("save_token", { provider: s.provider, token });
+        setToken("");
+        setHasToken(true);
+      }
+      setMsg("Ajustes guardados");
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  async function removeToken() {
+    try {
+      await invoke("delete_token", { provider: s.provider });
+      setHasToken(false);
+      setMsg("Token eliminado");
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  const needsToken = PRESETS[s.provider]?.needsToken ?? true;
+
+  return (
+    <section>
+      <h2>Ajustes del proveedor de IA</h2>
+      <p className="muted">
+        Cualquier servicio compatible con la API de OpenAI. Los nombres de modelo de los planes gratuitos cambian con frecuencia: ajústalos si el proveedor responde que no existen.
+      </p>
+      <label>Proveedor
+        <select value={s.provider} onChange={(e) => changeProvider(e.target.value)}>
+          {Object.entries(PRESETS).map(([id, p]) => (
+            <option key={id} value={id}>{p.label}</option>
+          ))}
+        </select>
+      </label>
+      <label>URL base
+        <input value={s.base_url} onChange={(e) => setS({ ...s, base_url: e.target.value })} />
+      </label>
+      <label>Modelo
+        <input value={s.model} onChange={(e) => setS({ ...s, model: e.target.value })} />
+      </label>
+      {needsToken && (
+        <label>Token o API key
+          <input
+            type="password"
+            autoComplete="off"
+            value={token}
+            placeholder={hasToken ? "Token guardado (escribe para reemplazarlo)" : "Pega tu token"}
+            onChange={(e) => setToken(e.target.value)}
+          />
+        </label>
+      )}
+      <div className="row">
+        <button className="btn rec" onClick={saveAll}>Guardar</button>
+        {needsToken && hasToken && <button className="btn" onClick={removeToken}>Eliminar token</button>}
+      </div>
+      <p className="muted">El token se guarda en el almacén de credenciales del sistema, no en la carpeta de la app.</p>
+      {msg && <p role="status">{msg}</p>}
+      {error && <p className="error">{error}</p>}
+    </section>
+  );
+}
+
+function Minutes({
+  transcript,
+  minutes,
+  setMinutes,
+}: {
+  transcript: Transcript | null;
+  minutes: string;
+  setMinutes: (m: string) => void;
+}) {
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [selected, setSelected] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [text, setText] = useState(transcript?.text ?? "");
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [newName, setNewName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<{ done: number; total: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function loadRoles(select?: string) {
+    const r = await invoke<Role[]>("list_roles");
+    setRoles(r);
+    const pick = r.find((x) => x.file === select) ?? r[0];
+    if (pick) {
+      setSelected(pick.file);
+      setPrompt(pick.content);
+    }
+  }
+
+  useEffect(() => {
+    loadRoles().catch((e) => setError(String(e)));
+    invoke<Settings>("get_settings").then(setSettings).catch(() => setSettings(null));
+    const off = listen<{ done: number; total: number }>("minutes-progress", (ev) => setStep(ev.payload));
+    return () => {
+      off.then((fn) => fn());
+    };
+  }, []);
+
+  useEffect(() => {
+    if (transcript) setText(transcript.text);
+  }, [transcript]);
+
+  function pick(file: string) {
+    setSelected(file);
+    setPrompt(roles.find((r) => r.file === file)?.content ?? "");
+  }
+
+  async function saveRole() {
+    try {
+      await invoke("save_role", { file: selected, content: prompt });
+      await loadRoles(selected);
+      setNotice("Rol guardado");
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  async function createRole() {
+    const file = slug(newName);
+    if (!file) return;
+    const content = `---\nid: ${file}\nnombre: ${newName.trim()}\n---\nEres un ${newName.trim()}. A partir de la transcripción genera una minuta en español con:\n## Resumen\n## Decisiones\n## Acciones (responsable y fecha)\nNo inventes datos que no estén en la transcripción.\n`;
+    try {
+      await invoke("save_role", { file, content });
+      await loadRoles(file);
+      setNewName("");
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  async function importRole() {
+    const picked = await open({ multiple: false, filters: [{ name: "Skill de rol", extensions: ["md"] }] });
+    if (typeof picked !== "string") return;
+    try {
+      const file = await invoke<string>("import_role", { path: picked });
+      await loadRoles(file);
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  async function generate() {
+    if (!settings?.provider) {
+      setError("Configura un proveedor en Ajustes.");
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    setStep(null);
+    try {
+      const out = await invoke<string>("generate_minutes", {
+        transcript: text,
+        rolePrompt: stripFront(prompt),
+        provider: settings.provider,
+        baseUrl: settings.base_url,
+        model: settings.model,
+      });
+      setMinutes(out);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+      setStep(null);
+    }
+  }
+
+  async function exportAs(ext: "md" | "docx") {
+    const path = await save({
+      defaultPath: `minuta.${ext}`,
+      filters: [{ name: ext === "md" ? "Markdown" : "Word", extensions: [ext] }],
+    });
+    if (!path) return;
+    try {
+      await invoke("export_minutes", { path, content: minutes });
+      setNotice(`Guardado en ${path}`);
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  async function copy() {
+    await navigator.clipboard.writeText(minutes);
+    setNotice("Copiado al portapapeles");
+  }
+
+  return (
+    <section>
+      <h2>Minuta según el rol</h2>
+      <label>Rol
+        <select value={selected} onChange={(e) => pick(e.target.value)}>
+          {roles.map((r) => (
+            <option key={r.file} value={r.file}>{r.name}</option>
+          ))}
+        </select>
+      </label>
+      <label>Instrucciones del rol (editables)
+        <textarea rows={8} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+      </label>
+      <div className="row">
+        <button className="btn" onClick={saveRole}>Guardar rol</button>
+        <button className="btn" onClick={importRole}>Importar skill (.md)</button>
+      </div>
+      <div className="row">
+        <input
+          className="grow"
+          placeholder="Nombre de un rol nuevo"
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+        />
+        <button className="btn" onClick={createRole} disabled={!slug(newName)}>Crear rol</button>
+      </div>
+      <label>Transcripción (puedes pegar o editar el texto)
+        <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} />
+      </label>
+      <button className="btn rec" onClick={generate} disabled={busy || !text.trim()}>Generar minuta</button>
+      {busy && (
+        <p className="muted" role="status">
+          {step && step.total > 1
+            ? step.done < step.total - 1
+              ? `Resumiendo fragmento ${step.done + 1} de ${step.total - 1}…`
+              : "Consolidando la minuta final…"
+            : "Generando la minuta…"}
+        </p>
+      )}
+      {error && <p className="error">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {minutes && (
+        <>
+          <label>Minuta (editable)
+            <textarea rows={14} value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+          </label>
+          <div className="row">
+            <button className="btn" onClick={copy}>Copiar</button>
+            <button className="btn" onClick={() => exportAs("md")}>Guardar .md</button>
+            <button className="btn" onClick={() => exportAs("docx")}>Guardar .docx</button>
+            <button className="btn" onClick={() => window.print()}>Imprimir o guardar PDF</button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+export default function App() {
+  const [tab, setTab] = useState<Tab>("grabar");
+  const [lastFile, setLastFile] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState<Transcript | null>(null);
+  const [minutes, setMinutes] = useState("");
+  return (
+    <>
+    <div className="shell">
+      <nav aria-label="Etapas">
+        <h1>MinutasAI</h1>
+        <ol>
+          {steps.map((s, i) => (
+            <li key={s.id}>
+              <button className={tab === s.id ? "on" : ""} onClick={() => setTab(s.id)}>
+                <span className="n">{i + 1}</span>
+                <span>
+                  <strong>{s.label}</strong>
+                  <small>{s.hint}</small>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        <button className={`side ${tab === "ajustes" ? "on" : ""}`} onClick={() => setTab("ajustes")}>
+          <strong>Ajustes</strong>
+          <small>Proveedor y tokens</small>
+        </button>
+      </nav>
+      <main>
+        {tab === "grabar" && <Recorder onFile={setLastFile} />}
+        {tab === "transcribir" && <Transcribe initialFile={lastFile} onDone={setTranscript} />}
+        {tab === "minuta" && <Minutes transcript={transcript} minutes={minutes} setMinutes={setMinutes} />}
+        {tab === "ajustes" && <SettingsPanel />}
+      </main>
+    </div>
+    <div className="print-area">{minutes}</div>
+    </>
+  );
+}
