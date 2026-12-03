@@ -3,9 +3,11 @@
 App de escritorio (Tauri 2 + React) que graba el audio del sistema, lo transcribe con Whisper y genera minutas según el rol.
 
 ## Estado actual
-- Fases 1 a 3 (a validar en Windows): grabar el audio de los parlantes, importar audio o video, convertir con ffmpeg, transcribir con Whisper local y generar la minuta según el rol con un LLM compatible con OpenAI. Roles editables, exportación a .md y .docx, PDF por impresión y modo portable.
+- Fases 1 a 3 (a validar en Windows): grabar el audio de los parlantes (con opción de mezclar el micrófono), importar audio o video, convertir con ffmpeg, transcribir con Whisper local y generar la minuta según el rol con un LLM compatible con OpenAI. Roles editables, exportación a .md, .docx y .pdf directo, y modo portable.
+- Historial de grabaciones en SQLite, con búsqueda por texto dentro de las transcripciones.
+- Interfaz en español e inglés, con selector de idioma en la barra lateral.
 - También transcribe con Whisper en la nube (Groq, Hugging Face, OpenAI) usando los tokens de Ajustes. El audio sale del equipo en ese modo.
-- Pendiente: historial en SQLite, macOS y Linux, y ejecutar la prueba de humo (ver BACKLOG.md). Diagramas en docs/DIAGRAMAS.md.
+- Pendiente: macOS y Linux, GPU, separación por hablante y ejecutar la prueba de humo (ver BACKLOG.md). Diagramas en docs/DIAGRAMAS.md.
 
 ## Requisitos (Windows)
 - Node 20+, Rust estable, Visual Studio Build Tools (C++), WebView2.
@@ -46,3 +48,7 @@ En modo portable (archivo `portable.flag` junto al .exe) grabaciones, roles y ba
 - En Windows, el loopback solo entrega datos mientras algo está sonando por los parlantes.
 - macOS y Linux requieren otra captura (ScreenCaptureKit, monitor de PulseAudio/PipeWire); ver BACKLOG.md.
 - Los roles son archivos `.md` con frontmatter `id` y `nombre`. Se copian a `data/roles` en el primer uso y ahí se pueden editar o agregar.
+- El micrófono es opcional: marca "Incluir el micrófono" antes de grabar y su señal se mezcla con el audio del sistema, ajustada a la misma frecuencia de muestreo.
+- El PDF se genera dentro de la app (sin pasar por el diálogo de impresión), con las fuentes de Windows embebidas.
+- El idioma se elige en la barra lateral y se guarda en `data/lang.json`. También cambia el idioma en que el modelo redacta la minuta.
+- El historial guarda cada grabación en SQLite y permite buscar por texto dentro de las transcripciones.
