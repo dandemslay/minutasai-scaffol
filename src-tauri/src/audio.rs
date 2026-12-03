@@ -13,6 +13,8 @@ use std::{
 };
 use tauri::{AppHandle, Emitter};
 
+use crate::errors::{self, AUDIO_THREAD_FAILED, NO_INPUT_DEVICE, NO_OUTPUT_DEVICE, UNSUPPORTED_FORMAT, UNSUPPORTED_MIC_FORMAT};
+
 type Wav = Arc<Mutex<Option<hound::WavWriter<BufWriter<File>>>>>;
 
 pub struct Recorder {
@@ -26,7 +28,7 @@ impl Recorder {
         let _ = self.stop_tx.send(());
         self.handle
             .join()
-            .map_err(|_| "El hilo de audio falló".to_string())??;
+            .map_err(|_| errors::err(AUDIO_THREAD_FAILED, "El hilo de audio falló"))??;
         Ok(self.path.to_string_lossy().into_owned())
     }
 }
@@ -250,7 +252,7 @@ fn build(
     // activa el modo loopback: captura lo que suena por los parlantes.
     let device = host
         .default_output_device()
-        .ok_or("No hay dispositivo de salida de audio")?;
+        .ok_or_else(|| errors::err(NO_OUTPUT_DEVICE, "No hay dispositivo de salida de audio"))?;
     let supported = device.default_output_config().map_err(|e| e.to_string())?;
 
     let spec = hound::WavSpec {
@@ -276,7 +278,7 @@ fn build(
     if let Some(mixer) = &mixer {
         let mic_device = host
             .default_input_device()
-            .ok_or("No hay dispositivo de entrada de audio (micrófono)")?;
+            .ok_or_else(|| errors::err(NO_INPUT_DEVICE, "No hay dispositivo de entrada de audio (micrófono)"))?;
         let mic_config = mic_device.default_input_config().map_err(|e| e.to_string())?;
         let mic_channels = mic_config.channels().max(1) as usize;
         let resampler = Arc::new(Mutex::new(Resampler::new(mic_config.sample_rate().0, sys_rate)));
@@ -322,8 +324,9 @@ fn build(
                 )
             }
             other => {
-                return Err(format!(
-                    "Formato de muestra del micrófono no soportado: {other:?}"
+                return Err(errors::err(
+                    UNSUPPORTED_MIC_FORMAT,
+                    format!("Formato de muestra del micrófono no soportado: {other:?}"),
                 ))
             }
         }
@@ -389,7 +392,7 @@ fn build(
                 None,
             )
         }
-        other => return Err(format!("Formato de muestra no soportado: {other:?}")),
+        other => return Err(errors::err(UNSUPPORTED_FORMAT, format!("Formato de muestra no soportado: {other:?}"))),
     }
     .map_err(|e| e.to_string())?;
 

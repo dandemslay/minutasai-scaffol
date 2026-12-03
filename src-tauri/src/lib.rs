@@ -1,5 +1,6 @@
 pub mod asr;
 mod audio;
+mod errors;
 mod export;
 mod history;
 pub mod llm;
@@ -12,6 +13,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Manager, State};
+
+use crate::errors::{ALREADY_RECORDING, INVALID_ROLE_NAME, NO_RECORDING, err};
 
 const DEFAULT_ROLES: [(&str, &str); 4] = [
     ("pm.md", include_str!("../../roles/pm.md")),
@@ -53,7 +56,7 @@ fn start_recording(
 ) -> Result<String, String> {
     let mut slot = state.recorder.lock().map_err(|e| e.to_string())?;
     if slot.is_some() {
-        return Err("Ya hay una grabación en curso".into());
+        return Err(err(ALREADY_RECORDING, "Ya hay una grabación en curso"));
     }
     let dir = data_dir(&app)?.join("recordings");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -73,10 +76,50 @@ fn stop_recording(app: AppHandle, state: State<AppState>) -> Result<String, Stri
         .lock()
         .map_err(|e| e.to_string())?
         .take()
-        .ok_or("No hay una grabación en curso")?;
+        .ok_or_else(|| err(NO_RECORDING, "No hay una grabación en curso"))?;
     let path = rec.stop()?;
     history::add(&app, Path::new(&path));
     Ok(path)
+}
+
+/// Idioma de la interfaz ("es" o "en"). Va en su propio archivo porque
+/// `llm::save_settings` reescribe settings.json completo.
+fn lang_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join("lang.json"))
+}
+
+/// Lee el idioma guardado. Cadena vacía si el usuario nunca eligió uno.
+fn read_lang(path: &Path) -> String {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return String::new();
+    };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return String::new();
+    };
+    v.get("lang")
+        .and_then(|l| l.as_str())
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// Guarda el idioma elegido.
+fn write_lang(path: &Path, lang: &str) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let body = serde_json::json!({ "lang": lang });
+    fs::write(path, serde_json::to_string_pretty(&body).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_lang(app: AppHandle) -> Result<String, String> {
+    Ok(read_lang(&lang_path(&app)?))
+}
+
+#[tauri::command]
+fn set_lang(app: AppHandle, lang: String) -> Result<(), String> {
+    write_lang(&lang_path(&app)?, &lang)
 }
 
 fn field(content: &str, key: &str) -> Option<String> {
@@ -121,7 +164,7 @@ fn safe_name(s: &str) -> Result<String, String> {
         .filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_')
         .collect();
     if n.is_empty() {
-        Err("Nombre de rol inválido".into())
+        Err(err(INVALID_ROLE_NAME, "Nombre de rol inválido"))
     } else {
         Ok(n)
     }
@@ -162,6 +205,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             start_recording,
             stop_recording,
+            get_lang,
+            set_lang,
             history::list_recordings,
             history::delete_recording,
             list_roles,
@@ -183,4 +228,45 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar MinutasAI");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn el_idioma_se_guarda_y_se_lee() {
+        let dir = std::env::temp_dir().join("minutasai-lang-test");
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("lang.json");
+
+        // Sin archivo todavía no hay preferencia.
+        assert_eq!(read_lang(&path), "");
+
+        write_lang(&path, "en").unwrap();
+        assert_eq!(read_lang(&path), "en");
+
+        write_lang(&path, "es").unwrap();
+        assert_eq!(read_lang(&path), "es");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn un_archivo_corrupto_no_rompe_la_app() {
+        let dir = std::env::temp_dir().join("minutasai-lang-test-roto");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("lang.json");
+        fs::write(&path, "{ esto no es json").unwrap();
+        assert_eq!(read_lang(&path), "");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn el_nombre_del_rol_se_sanitiza() {
+        assert_eq!(safe_name("Project Manager").unwrap(), "ProjectManager");
+        assert_eq!(safe_name("rol/../archivo").unwrap(), "rolarchivo");
+        assert!(safe_name("***").is_err());
+    }
 }

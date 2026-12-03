@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { LANG_LABEL, LANGS } from "./i18n";
+import { I18nProvider, useI18n } from "./i18n-context";
 
 type Tab = "grabar" | "transcribir" | "minuta" | "ajustes";
 type Role = { file: string; id: string; name: string; content: string };
@@ -13,12 +15,6 @@ type Transcript = { text: string; segments: Segment[]; txt_path: string; srt_pat
 type Recording = { id: number; name: string; path: string; duration_ms: number; created_at: number };
 
 const MEDIA_RE = /\.(wav|mp3|m4a|flac|ogg|mp4|mkv|mov|webm)$/i;
-
-const steps: { id: Tab; label: string; hint: string }[] = [
-  { id: "grabar", label: "Grabar", hint: "Audio del sistema" },
-  { id: "transcribir", label: "Transcribir", hint: "Whisper local o API" },
-  { id: "minuta", label: "Minuta", hint: "Según el rol" },
-];
 
 function fmt(total: number) {
   const m = Math.floor(total / 60);
@@ -33,6 +29,7 @@ function Recorder({
   onFile: (path: string) => void;
   onUse: (path: string) => void;
 }) {
+  const { t, tError } = useI18n();
   const [recording, setRecording] = useState(false);
   const [secs, setSecs] = useState(0);
   const [file, setFile] = useState<string | null>(null);
@@ -84,7 +81,7 @@ function Recorder({
       setRecording(true);
       timer.current = window.setInterval(() => setSecs((s) => s + 1), 1000);
     } catch (e) {
-      setError(String(e));
+      setError(tError(e));
     }
   }
 
@@ -96,7 +93,7 @@ function Recorder({
       onFile(path);
       refreshHistory();
     } catch (e) {
-      setError(String(e));
+      setError(tError(e));
     }
     setRecording(false);
     setLevel(0);
@@ -107,20 +104,18 @@ function Recorder({
       await invoke("delete_recording", { id });
       setHistory((h) => h.filter((r) => r.id !== id));
     } catch (e) {
-      setError(String(e));
+      setError(tError(e));
     }
   }
 
   return (
     <section>
-      <h2>Grabar el audio del computador</h2>
-      <p className="muted">
-        Captura lo que suena por los parlantes. Avisa a los participantes que la reunión se está grabando.
-      </p>
+      <h2>{t("record.title")}</h2>
+      <p className="muted">{t("record.description")}</p>
       {recording && (
         <p className="consent" role="status">
-          Grabación en curso: avisa a todos los participantes y pide su consentimiento antes de continuar.
-          {withMic && " Se está capturando también el micrófono."}
+          {t("record.consent")}
+          {withMic && t("record.consentMic")}
         </p>
       )}
       <div className={`clock ${recording ? "live" : ""}`}>
@@ -131,7 +126,7 @@ function Recorder({
         <div
           className="meter"
           role="meter"
-          aria-label="Nivel de audio"
+          aria-label={t("record.meter")}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(level * 100)}
@@ -143,7 +138,7 @@ function Recorder({
         </div>
       )}
       {recording ? (
-        <button className="btn stop" onClick={stop}>Detener grabación</button>
+        <button className="btn stop" onClick={stop}>{t("record.stop")}</button>
       ) : (
         <>
           <label className="check">
@@ -152,17 +147,17 @@ function Recorder({
               checked={withMic}
               onChange={(e) => setWithMic(e.target.checked)}
             />
-            <span>Incluir el micrófono (se mezcla con el audio del sistema)</span>
+            <span>{t("record.withMic")}</span>
           </label>
-          <button className="btn rec" onClick={start}>Iniciar grabación</button>
+          <button className="btn rec" onClick={start}>{t("record.start")}</button>
         </>
       )}
-      {file && <p className="path">Archivo: {file}</p>}
+      {file && <p className="path">{t("record.file", { path: file })}</p>}
       {error && <p className="error">{error}</p>}
 
       {history.length > 0 && (
         <div className="history">
-          <h3>Grabaciones anteriores</h3>
+          <h3>{t("record.history")}</h3>
           <ul>
             {history.map((r) => (
               <li key={r.id}>
@@ -172,10 +167,10 @@ function Recorder({
                   {new Date(r.created_at * 1000).toLocaleString()}
                 </span>
                 <button className="btn small" onClick={() => onUse(r.path)}>
-                  Transcribir
+                  {t("record.transcribe")}
                 </button>
                 <button className="btn small" onClick={() => remove(r.id)}>
-                  Borrar
+                  {t("record.delete")}
                 </button>
               </li>
             ))}
@@ -197,6 +192,7 @@ function Transcribe({
   initialFile: string | null;
   onDone: (t: Transcript) => void;
 }) {
+  const { t, tError } = useI18n();
   const [file, setFile] = useState<string | null>(initialFile);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [model, setModel] = useState("small");
@@ -220,7 +216,7 @@ function Transcribe({
   }, [initialFile]);
 
   useEffect(() => {
-    refreshModels().catch((e) => setError(String(e)));
+    refreshModels().catch((e) => setError(tError(e)));
     const off = listen<{ id: string; downloaded: number; total: number }>("model-progress", (ev) => {
       const { downloaded, total } = ev.payload;
       setPct(total > 0 ? Math.round((downloaded / total) * 100) : null);
@@ -238,7 +234,12 @@ function Transcribe({
   async function choose() {
     const picked = await open({
       multiple: false,
-      filters: [{ name: "Audio y video", extensions: ["wav", "mp3", "m4a", "flac", "ogg", "mp4", "mkv", "mov", "webm"] }],
+      filters: [
+        {
+          name: t("transcribe.filter"),
+          extensions: ["wav", "mp3", "m4a", "flac", "ogg", "mp4", "mkv", "mov", "webm"],
+        },
+      ],
     });
     if (typeof picked === "string") setFile(picked);
   }
@@ -251,27 +252,27 @@ function Transcribe({
     setCancelling(false);
     try {
       if (engine === "local" && !models.find((m) => m.id === model)?.installed) {
-        setStatus("Descargando el modelo (solo la primera vez)");
+        setStatus(t("transcribe.statusDownload"));
         setPct(0);
         await invoke("download_model", { id: model });
         await refreshModels();
         setPct(null);
       }
-      setStatus("Preparando el audio con ffmpeg");
+      setStatus(t("transcribe.statusPrepare"));
       const wav = await invoke<string>("prepare_audio", { input: file });
-      let t: Transcript;
+      let out: Transcript;
       if (engine === "local") {
-        setStatus("Transcribiendo. Puede tardar según el modelo y tu procesador");
-        t = await invoke<Transcript>("transcribe", { audioPath: wav, model, language });
+        setStatus(t("transcribe.statusLocal"));
+        out = await invoke<Transcript>("transcribe", { audioPath: wav, model, language });
       } else {
-        setStatus("Enviando el audio al proveedor");
-        t = await invoke<Transcript>("transcribe_api", { audioPath: wav, engine, language });
+        setStatus(t("transcribe.statusCloud"));
+        out = await invoke<Transcript>("transcribe_api", { audioPath: wav, engine, language });
       }
-      setResult(t);
-      onDone(t);
+      setResult(out);
+      onDone(out);
     } catch (e) {
-      const msg = String(e);
-      if (msg.includes("cancelada")) setNotice(msg);
+      const msg = tError(e);
+      if (msg.includes(t("error.transcriptionCancelled"))) setNotice(msg);
       else setError(msg);
     } finally {
       setStatus("");
@@ -285,51 +286,49 @@ function Transcribe({
     try {
       await invoke("cancel_transcription");
     } catch (e) {
-      setError(String(e));
+      setError(tError(e));
       setCancelling(false);
     }
   }
 
   return (
     <section>
-      <h2>Transcribir</h2>
-      <p className="muted">Usa tu última grabación o elige un audio o video. Todo se procesa en tu equipo.</p>
+      <h2>{t("transcribe.title")}</h2>
+      <p className="muted">{t("transcribe.description")}</p>
       <div className="row">
-        <button className="btn" onClick={choose} disabled={busy}>Elegir archivo</button>
-        <span className="path">{file ?? "Ningún archivo seleccionado"}</span>
+        <button className="btn" onClick={choose} disabled={busy}>{t("transcribe.choose")}</button>
+        <span className="path">{file ?? t("transcribe.noFile")}</span>
       </div>
-      <label>Motor
+      <label>{t("transcribe.engine")}
         <select value={engine} onChange={(e) => setEngine(e.target.value)} disabled={busy}>
-          <option value="local">Whisper local (privado, sin token)</option>
-          <option value="groq">Groq (nube)</option>
-          <option value="huggingface">Hugging Face (nube)</option>
-          <option value="openai">OpenAI (nube, de pago)</option>
+          <option value="local">{t("transcribe.engineLocal")}</option>
+          <option value="groq">{t("transcribe.engineCloud", { name: "Groq" })}</option>
+          <option value="huggingface">{t("transcribe.engineCloud", { name: "Hugging Face" })}</option>
+          <option value="openai">{t("transcribe.enginePaid", { name: "OpenAI" })}</option>
         </select>
       </label>
       {engine !== "local" && (
-        <p className="muted">
-          El audio se envía al proveedor elegido y usa el token guardado en Ajustes para ese proveedor.
-        </p>
+        <p className="muted">{t("transcribe.engineNote")}</p>
       )}
       <div className="row two">
-        {engine === "local" ? <label>Modelo
+        {engine === "local" ? <label>{t("transcribe.model")}
           <select value={model} onChange={(e) => setModel(e.target.value)} disabled={busy}>
             {models.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.label}{m.installed ? "" : " (se descarga)"}
+                {m.installed ? m.label : t("transcribe.modelDownload", { label: m.label })}
               </option>
             ))}
           </select>
         </label> : <div />}
-        <label>Idioma
+        <label>{t("transcribe.language")}
           <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={busy}>
             <option value="es">Español</option>
-            <option value="en">Inglés</option>
-            <option value="auto">Detectar</option>
+            <option value="en">English</option>
+            <option value="auto">{t("transcribe.languageAuto")}</option>
           </select>
         </label>
       </div>
-      <button className="btn rec" onClick={run} disabled={busy || !file}>Transcribir</button>
+      <button className="btn rec" onClick={run} disabled={busy || !file}>{t("transcribe.run")}</button>
       {busy && (
         <div className="progress" role="status">
           <div className="bar">
@@ -337,7 +336,7 @@ function Transcribe({
           </div>
           <span className="pct">{pct !== null ? `${pct}%` : "…"}</span>
           <button className="btn" onClick={cancel} disabled={cancelling}>
-            {cancelling ? "Cancelando…" : "Cancelar"}
+            {cancelling ? t("transcribe.cancelling") : t("transcribe.cancel")}
           </button>
         </div>
       )}
@@ -346,7 +345,9 @@ function Transcribe({
       {notice && <p role="status">{notice}</p>}
       {result && (
         <>
-          <p className="path">Guardado en: {result.txt_path} y {result.srt_path}</p>
+          <p className="path">
+            {t("transcribe.saved", { txt: result.txt_path, srt: result.srt_path })}
+          </p>
           <ul className="segments">
             {result.segments.map((s, i) => (
               <li key={i}>
@@ -377,6 +378,7 @@ const slug = (t: string) =>
   t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 function SettingsPanel() {
+  const { t, tError } = useI18n();
   const [s, setS] = useState<Settings>({ provider: "groq", base_url: PRESETS.groq.base_url, model: PRESETS.groq.model });
   const [hasToken, setHasToken] = useState(false);
   const [token, setToken] = useState("");
@@ -386,7 +388,7 @@ function SettingsPanel() {
   useEffect(() => {
     invoke<Settings>("get_settings")
       .then((v) => v.provider && setS(v))
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(tError(e)));
   }, []);
 
   useEffect(() => {
@@ -410,9 +412,9 @@ function SettingsPanel() {
         setToken("");
         setHasToken(true);
       }
-      setMsg("Ajustes guardados");
+      setMsg(t("settings.saved"));
     } catch (e) {
-      setError(String(e));
+      setError(tError(e));
     }
   }
 
@@ -420,9 +422,9 @@ function SettingsPanel() {
     try {
       await invoke("delete_token", { provider: s.provider });
       setHasToken(false);
-      setMsg("Token eliminado");
+      setMsg(t("settings.tokenDeleted"));
     } catch (e) {
-      setError(String(e));
+      setError(tError(e));
     }
   }
 
@@ -430,39 +432,39 @@ function SettingsPanel() {
 
   return (
     <section>
-      <h2>Ajustes del proveedor de IA</h2>
-      <p className="muted">
-        Cualquier servicio compatible con la API de OpenAI. Los nombres de modelo de los planes gratuitos cambian con frecuencia: ajústalos si el proveedor responde que no existen.
-      </p>
-      <label>Proveedor
+      <h2>{t("settings.title")}</h2>
+      <p className="muted">{t("settings.description")}</p>
+      <label>{t("settings.provider")}
         <select value={s.provider} onChange={(e) => changeProvider(e.target.value)}>
           {Object.entries(PRESETS).map(([id, p]) => (
-            <option key={id} value={id}>{p.label}</option>
+            <option key={id} value={id}>
+              {id === "custom" ? t("settings.providerCustom") : p.label}
+            </option>
           ))}
         </select>
       </label>
-      <label>URL base
+      <label>{t("settings.baseUrl")}
         <input value={s.base_url} onChange={(e) => setS({ ...s, base_url: e.target.value })} />
       </label>
-      <label>Modelo
+      <label>{t("settings.model")}
         <input value={s.model} onChange={(e) => setS({ ...s, model: e.target.value })} />
       </label>
       {needsToken && (
-        <label>Token o API key
+        <label>{t("settings.token")}
           <input
             type="password"
             autoComplete="off"
             value={token}
-            placeholder={hasToken ? "Token guardado (escribe para reemplazarlo)" : "Pega tu token"}
+            placeholder={hasToken ? t("settings.tokenStored") : t("settings.tokenPlaceholder")}
             onChange={(e) => setToken(e.target.value)}
           />
         </label>
       )}
       <div className="row">
-        <button className="btn rec" onClick={saveAll}>Guardar</button>
-        {needsToken && hasToken && <button className="btn" onClick={removeToken}>Eliminar token</button>}
+        <button className="btn rec" onClick={saveAll}>{t("settings.save")}</button>
+        {needsToken && hasToken && <button className="btn" onClick={removeToken}>{t("settings.deleteToken")}</button>}
       </div>
-      <p className="muted">El token se guarda en el almacén de credenciales del sistema, no en la carpeta de la app.</p>
+      <p className="muted">{t("settings.tokenNote")}</p>
       {msg && <p role="status">{msg}</p>}
       {error && <p className="error">{error}</p>}
     </section>
@@ -478,6 +480,7 @@ function Minutes({
   minutes: string;
   setMinutes: (m: string) => void;
 }) {
+  const { t, tError, lang } = useI18n();
   const [roles, setRoles] = useState<Role[]>([]);
   const [selected, setSelected] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -500,7 +503,7 @@ function Minutes({
   }
 
   useEffect(() => {
-    loadRoles().catch((e) => setError(String(e)));
+    loadRoles().catch((e) => setError(tError(e)));
     invoke<Settings>("get_settings").then(setSettings).catch(() => setSettings(null));
     const off = listen<{ done: number; total: number }>("minutes-progress", (ev) => setStep(ev.payload));
     return () => {
@@ -521,39 +524,45 @@ function Minutes({
     try {
       await invoke("save_role", { file: selected, content: prompt });
       await loadRoles(selected);
-      setNotice("Rol guardado");
+      setNotice(t("minutes.roleSaved"));
     } catch (e) {
-      setError(String(e));
+      setError(tError(e));
     }
   }
 
   async function createRole() {
     const file = slug(newName);
     if (!file) return;
-    const content = `---\nid: ${file}\nnombre: ${newName.trim()}\n---\nEres un ${newName.trim()}. A partir de la transcripción genera una minuta en español con:\n## Resumen\n## Decisiones\n## Acciones (responsable y fecha)\nNo inventes datos que no estén en la transcripción.\n`;
+    const content =
+      lang === "en"
+        ? `---\nid: ${file}\nnombre: ${newName.trim()}\n---\nYou are a ${newName.trim()}. From the transcript, generate minutes in English with:\n## Summary\n## Decisions\n## Actions (owner and date)\nDo not invent data that is not in the transcript.\n`
+        : `---\nid: ${file}\nnombre: ${newName.trim()}\n---\nEres un ${newName.trim()}. A partir de la transcripción genera una minuta en español con:\n## Resumen\n## Decisiones\n## Acciones (responsable y fecha)\nNo inventes datos que no estén en la transcripción.\n`;
     try {
       await invoke("save_role", { file, content });
       await loadRoles(file);
       setNewName("");
     } catch (e) {
-      setError(String(e));
+      setError(tError(e));
     }
   }
 
   async function importRole() {
-    const picked = await open({ multiple: false, filters: [{ name: "Skill de rol", extensions: ["md"] }] });
+    const picked = await open({
+      multiple: false,
+      filters: [{ name: t("minutes.roleFilter"), extensions: ["md"] }],
+    });
     if (typeof picked !== "string") return;
     try {
       const file = await invoke<string>("import_role", { path: picked });
       await loadRoles(file);
     } catch (e) {
-      setError(String(e));
+      setError(tError(e));
     }
   }
 
   async function generate() {
     if (!settings?.provider) {
-      setError("Configura un proveedor en Ajustes.");
+      setError(t("minutes.needsProvider"));
       return;
     }
     setError(null);
@@ -567,10 +576,11 @@ function Minutes({
         provider: settings.provider,
         baseUrl: settings.base_url,
         model: settings.model,
+        lang,
       });
       setMinutes(out);
     } catch (e) {
-      setError(String(e));
+      setError(tError(e));
     } finally {
       setBusy(false);
       setStep(null);
@@ -590,69 +600,69 @@ function Minutes({
     if (!path) return;
     try {
       await invoke("export_minutes", { path, content: minutes });
-      setNotice(`Guardado en ${path}`);
+      setNotice(t("minutes.savedAt", { path }));
     } catch (e) {
-      setError(String(e));
+      setError(tError(e));
     }
   }
 
   async function copy() {
     await navigator.clipboard.writeText(minutes);
-    setNotice("Copiado al portapapeles");
+    setNotice(t("minutes.copied"));
   }
 
   return (
     <section>
-      <h2>Minuta según el rol</h2>
-      <label>Rol
+      <h2>{t("minutes.title")}</h2>
+      <label>{t("minutes.role")}
         <select value={selected} onChange={(e) => pick(e.target.value)}>
           {roles.map((r) => (
             <option key={r.file} value={r.file}>{r.name}</option>
           ))}
         </select>
       </label>
-      <label>Instrucciones del rol (editables)
+      <label>{t("minutes.roleInstructions")}
         <textarea rows={8} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
       </label>
       <div className="row">
-        <button className="btn" onClick={saveRole}>Guardar rol</button>
-        <button className="btn" onClick={importRole}>Importar skill (.md)</button>
+        <button className="btn" onClick={saveRole}>{t("minutes.saveRole")}</button>
+        <button className="btn" onClick={importRole}>{t("minutes.importRole")}</button>
       </div>
       <div className="row">
         <input
           className="grow"
-          placeholder="Nombre de un rol nuevo"
+          placeholder={t("minutes.newRoleName")}
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
         />
-        <button className="btn" onClick={createRole} disabled={!slug(newName)}>Crear rol</button>
+        <button className="btn" onClick={createRole} disabled={!slug(newName)}>{t("minutes.createRole")}</button>
       </div>
-      <label>Transcripción (puedes pegar o editar el texto)
+      <label>{t("minutes.transcript")}
         <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} />
       </label>
-      <button className="btn rec" onClick={generate} disabled={busy || !text.trim()}>Generar minuta</button>
+      <button className="btn rec" onClick={generate} disabled={busy || !text.trim()}>{t("minutes.generate")}</button>
       {busy && (
         <p className="muted" role="status">
           {step && step.total > 1
             ? step.done < step.total - 1
-              ? `Resumiendo fragmento ${step.done + 1} de ${step.total - 1}…`
-              : "Consolidando la minuta final…"
-            : "Generando la minuta…"}
+              ? t("minutes.progressChunk", { n: step.done + 1, total: step.total - 1 })
+              : t("minutes.progressMerge")
+            : t("minutes.progressStart")}
         </p>
       )}
       {error && <p className="error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {minutes && (
         <>
-          <label>Minuta (editable)
+          <label>{t("minutes.result")}
             <textarea rows={14} value={minutes} onChange={(e) => setMinutes(e.target.value)} />
           </label>
           <div className="row">
-            <button className="btn" onClick={copy}>Copiar</button>
-            <button className="btn" onClick={() => exportAs("md")}>Guardar .md</button>
-            <button className="btn" onClick={() => exportAs("docx")}>Guardar .docx</button>
-            <button className="btn" onClick={() => exportAs("pdf")}>Guardar .pdf</button>
-            <button className="btn" onClick={() => window.print()}>Imprimir o guardar PDF</button>
+            <button className="btn" onClick={copy}>{t("minutes.copy")}</button>
+            <button className="btn" onClick={() => exportAs("md")}>{t("minutes.saveMd")}</button>
+            <button className="btn" onClick={() => exportAs("docx")}>{t("minutes.saveDocx")}</button>
+            <button className="btn" onClick={() => exportAs("pdf")}>{t("minutes.savePdf")}</button>
+            <button className="btn" onClick={() => window.print()}>{t("minutes.print")}</button>
           </div>
         </>
       )}
@@ -661,10 +671,25 @@ function Minutes({
 }
 
 export default function App() {
+  return (
+    <I18nProvider>
+      <Shell />
+    </I18nProvider>
+  );
+}
+
+function Shell() {
+  const { t, lang, setLang } = useI18n();
   const [tab, setTab] = useState<Tab>("grabar");
   const [lastFile, setLastFile] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
   const [minutes, setMinutes] = useState("");
+
+  const steps: { id: Tab; label: string; hint: string }[] = [
+    { id: "grabar", label: t("tab.record"), hint: t("tab.record.hint") },
+    { id: "transcribir", label: t("tab.transcribe"), hint: t("tab.transcribe.hint") },
+    { id: "minuta", label: t("tab.minutes"), hint: t("tab.minutes.hint") },
+  ];
 
   // Archivos soltados sobre la ventana: van directo a Transcribir.
   useEffect(() => {
@@ -693,8 +718,8 @@ export default function App() {
   return (
     <>
     <div className="shell">
-      <nav aria-label="Etapas">
-        <h1>MinutasAI</h1>
+      <nav aria-label={t("app.steps")}>
+        <h1>{t("app.title")}</h1>
         <ol>
           {steps.map((s, i) => (
             <li key={s.id}>
@@ -709,9 +734,21 @@ export default function App() {
           ))}
         </ol>
         <button className={`side ${tab === "ajustes" ? "on" : ""}`} onClick={() => setTab("ajustes")}>
-          <strong>Ajustes</strong>
-          <small>Proveedor y tokens</small>
+          <strong>{t("app.settings")}</strong>
+          <small>{t("app.settings.hint")}</small>
         </button>
+        <label className="lang">
+          <span>{t("app.language")}</span>
+          <select
+            value={lang}
+            onChange={(e) => setLang(e.target.value as "es" | "en")}
+            aria-label={t("app.language")}
+          >
+            {LANGS.map((l) => (
+              <option key={l} value={l}>{LANG_LABEL[l]}</option>
+            ))}
+          </select>
+        </label>
       </nav>
       <main>
         {tab === "grabar" && (

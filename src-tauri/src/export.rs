@@ -13,6 +13,8 @@ use std::{
     sync::Arc,
 };
 
+use crate::errors::{self, FONT_NOT_FOUND};
+
 fn clean(s: &str) -> String {
     s.replace("**", "").replace('`', "")
 }
@@ -78,7 +80,10 @@ fn load_font_family(text: &str) -> Result<FontFamily<FontData>, String> {
             });
         }
     }
-    Err("No se encontró una fuente (Segoe UI o Arial) en C:\\Windows\\Fonts".into())
+    Err(errors::err(
+        FONT_NOT_FOUND,
+        "No se encontró una fuente (Segoe UI o Arial) en C:\\Windows\\Fonts",
+    ))
 }
 
 /// Genera el PDF directamente con la app (sin pasar por Imprimir → PDF).

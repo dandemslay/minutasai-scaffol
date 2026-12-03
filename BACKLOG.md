@@ -49,4 +49,4 @@ Estimaciones aproximadas para una persona. Marcar con [x] al completar.
 - [ ] Captura en macOS (ScreenCaptureKit) y Linux (PipeWire)
 - [ ] Búsqueda de texto en el historial
 - [ ] Resumen en vivo durante la reunión
-- [ ] Interfaz en inglés y español
+- [x] Interfaz en inglés y español

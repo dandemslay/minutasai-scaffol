@@ -14,6 +14,11 @@ use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_shell::ShellExt;
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
+use crate::errors::{
+    self, EMPTY_AUDIO, FFMPEG_FAILED, INVALID_AUDIO_FORMAT, MODEL_NOT_DOWNLOADED,
+    TRANSCRIPTION_CANCELLED,
+};
+
 const BASE_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main";
 
 // (id, archivo, descripción)
@@ -174,7 +179,8 @@ pub async fn prepare_audio(app: AppHandle, input: String) -> Result<String, Stri
 
     if !result.status.success() {
         let err = String::from_utf8_lossy(&result.stderr);
-        return Err(format!("ffmpeg falló: {}", err.lines().last().unwrap_or("error desconocido")));
+        let last = err.lines().last().unwrap_or("error desconocido");
+        return Err(errors::err(FFMPEG_FAILED, last));
     }
     Ok(output.to_string_lossy().into_owned())
 }
@@ -183,7 +189,10 @@ fn read_samples(path: &str) -> Result<Vec<f32>, String> {
     let mut reader = hound::WavReader::open(path).map_err(|e| e.to_string())?;
     let spec = reader.spec();
     if spec.sample_rate != 16_000 || spec.channels != 1 || spec.bits_per_sample != 16 {
-        return Err("El audio debe ser WAV 16 kHz mono. Usa prepare_audio primero.".into());
+        return Err(errors::err(
+            INVALID_AUDIO_FORMAT,
+            "El audio debe ser WAV 16 kHz mono. Usa prepare_audio primero.",
+        ));
     }
     reader
         .samples::<i16>()
@@ -206,7 +215,7 @@ pub async fn transcribe(
 ) -> Result<Transcript, String> {
     let model_path = models_dir(&app)?.join(model_file(&model)?);
     if !model_path.exists() {
-        return Err("El modelo no está descargado".into());
+        return Err(errors::err(MODEL_NOT_DOWNLOADED, "El modelo no está descargado"));
     }
     let out_dir = crate::data_dir(&app)?.join("transcripts");
     fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
@@ -255,7 +264,7 @@ pub async fn transcribe(
 
         state.full(params, &samples).map_err(|e| e.to_string())?;
         if cancel.load(Ordering::Relaxed) {
-            return Err("Transcripción cancelada".into());
+            return Err(errors::err(TRANSCRIPTION_CANCELLED, "Transcripción cancelada"));
         }
 
         let n = state.full_n_segments().map_err(|e| e.to_string())?;
@@ -403,14 +412,14 @@ pub async fn transcribe_api(
         let chunk = CHUNK_SECS * SR;
         let total = (samples.len() + chunk - 1) / chunk;
         if total == 0 {
-            return Err("El audio está vacío".into());
+            return Err(errors::err(EMPTY_AUDIO, "El audio está vacío"));
         }
         let mut segments: Vec<Segment> = Vec::new();
 
         for (i, part) in samples.chunks(chunk).enumerate() {
             // La cancelación surte efecto entre partes de 10 minutos.
             if cancel.load(Ordering::Relaxed) {
-                return Err("Transcripción cancelada".into());
+                return Err(errors::err(TRANSCRIPTION_CANCELLED, "Transcripción cancelada"));
             }
             let _ = app.emit("transcribe-progress", Step { done: i, total });
             let offset_ms = (i * CHUNK_SECS * 1000) as i64;

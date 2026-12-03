@@ -1,6 +1,8 @@
 node_modules
 dist
 dist-portable
+# archivos temporales de previews y auditorías
+docs/.tmp
 src-tauri/target
 src-tauri/gen
 # ffmpeg sidecar: se descarga con scripts/fetch-ffmpeg.ps1 (CI y local)
