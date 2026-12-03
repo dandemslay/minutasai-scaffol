@@ -7,8 +7,8 @@ Estimaciones aproximadas para una persona. Marcar con [x] al completar.
 - [x] Captura loopback con cpal a WAV (iniciar y detener)
 - [ ] Validar en Windows 10 y 11 con distintos dispositivos de salida
 - [ ] Mezclar micrófono opcional con el audio del sistema
-- [ ] Medidor de nivel en vivo (evento Rust → UI)
-- [ ] Aviso de consentimiento visible mientras se graba
+- [x] Medidor de nivel en vivo (evento Rust → UI)
+- [x] Aviso de consentimiento visible mientras se graba
 - [x] Historial de grabaciones en SQLite (nombre, duración, fecha)
 - [ ] Manejar cambio de dispositivo de salida durante la grabación
 

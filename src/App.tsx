@@ -38,9 +38,28 @@ function Recorder({
   const [file, setFile] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<Recording[]>([]);
+  const [level, setLevel] = useState(0);
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearInterval(timer.current), []);
+
+  // Nivel de audio en vivo (evento Rust, limitado a ~10/s).
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    listen<number>("audio-level", (ev) => {
+      if (!disposed) setLevel(ev.payload);
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
 
   async function refreshHistory() {
     try {
@@ -60,6 +79,7 @@ function Recorder({
       const path = await invoke<string>("start_recording");
       setFile(path);
       setSecs(0);
+      setLevel(0);
       setRecording(true);
       timer.current = window.setInterval(() => setSecs((s) => s + 1), 1000);
     } catch (e) {
@@ -78,6 +98,7 @@ function Recorder({
       setError(String(e));
     }
     setRecording(false);
+    setLevel(0);
   }
 
   async function remove(id: number) {
@@ -95,10 +116,30 @@ function Recorder({
       <p className="muted">
         Captura lo que suena por los parlantes. Avisa a los participantes que la reunión se está grabando.
       </p>
+      {recording && (
+        <p className="consent" role="status">
+          Grabación en curso: avisa a todos los participantes y pide su consentimiento antes de continuar.
+        </p>
+      )}
       <div className={`clock ${recording ? "live" : ""}`}>
         <span className="dot" aria-hidden="true" />
         <span className="time">{fmt(secs)}</span>
       </div>
+      {recording && (
+        <div
+          className="meter"
+          role="meter"
+          aria-label="Nivel de audio"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(level * 100)}
+        >
+          <span
+            className={`meter-fill ${level > 0.85 ? "hot" : ""}`}
+            style={{ width: `${Math.max(level * 100, 1)}%` }}
+          />
+        </div>
+      )}
       {recording ? (
         <button className="btn stop" onClick={stop}>Detener grabación</button>
       ) : (

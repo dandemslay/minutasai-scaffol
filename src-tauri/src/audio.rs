@@ -3,9 +3,14 @@ use std::{
     fs::File,
     io::BufWriter,
     path::PathBuf,
-    sync::{mpsc, Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc, Arc, Mutex,
+    },
     thread::JoinHandle,
+    time::{SystemTime, UNIX_EPOCH},
 };
+use tauri::{AppHandle, Emitter};
 
 type Wav = Arc<Mutex<Option<hound::WavWriter<BufWriter<File>>>>>;
 
@@ -25,12 +30,12 @@ impl Recorder {
     }
 }
 
-pub fn start(path: PathBuf) -> Result<Recorder, String> {
+pub fn start(path: PathBuf, app: AppHandle) -> Result<Recorder, String> {
     let (stop_tx, stop_rx) = mpsc::channel::<()>();
     let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
     let p = path.clone();
     // cpal::Stream no es Send: vive y muere dentro de este hilo.
-    let handle = std::thread::spawn(move || run(p, stop_rx, ready_tx));
+    let handle = std::thread::spawn(move || run(p, stop_rx, ready_tx, app));
     ready_rx.recv().map_err(|e| e.to_string())??;
     Ok(Recorder { stop_tx, handle, path })
 }
@@ -39,8 +44,9 @@ fn run(
     path: PathBuf,
     stop_rx: mpsc::Receiver<()>,
     ready_tx: mpsc::Sender<Result<(), String>>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    let (stream, writer) = match build(&path) {
+    let (stream, writer) = match build(&path, &app) {
         Ok(v) => {
             let _ = ready_tx.send(Ok(()));
             v
@@ -68,7 +74,51 @@ fn push<T: Copy>(w: &Wav, data: &[T], conv: impl Fn(T) -> i16) {
     }
 }
 
-fn build(path: &PathBuf) -> Result<(cpal::Stream, Wav), String> {
+/// Pico absoluto del buffer en [0, 1], normalizado al formato de muestra.
+fn peak_f32(data: &[f32]) -> f32 {
+    data.iter().fold(0.0, |m, s| m.max(s.abs()))
+}
+
+fn peak_i16(data: &[i16]) -> f32 {
+    data.iter().fold(0.0f32, |m, s| m.max(s.abs() as f32)) / i16::MAX as f32
+}
+
+/// Emite `audio-level` (0..1) a la UI, como máximo cada 100 ms: el callback
+/// de cpal es en tiempo real y no debe saturar el canal de eventos.
+struct LevelReporter {
+    app: AppHandle,
+    last_ms: AtomicU64,
+}
+
+impl LevelReporter {
+    fn new(app: AppHandle) -> Self {
+        Self {
+            app,
+            last_ms: AtomicU64::new(0),
+        }
+    }
+
+    fn report(&self, peak: f32) {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let prev = self.last_ms.load(Ordering::Relaxed);
+        // Solo avanza el marcador si de verdad vamos a emitir (evita carriles).
+        if now.saturating_sub(prev) < 100 {
+            return;
+        }
+        if self
+            .last_ms
+            .compare_exchange(prev, now, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
+        {
+            let _ = self.app.emit("audio-level", (peak.clamp(0.0, 1.0) * 100.0).round() / 100.0);
+        }
+    }
+}
+
+fn build(path: &PathBuf, app: &AppHandle) -> Result<(cpal::Stream, Wav), String> {
     let host = cpal::default_host();
     // En Windows (WASAPI), abrir un dispositivo de SALIDA como entrada
     // activa el modo loopback: captura lo que suena por los parlantes.
@@ -88,17 +138,24 @@ fn build(path: &PathBuf) -> Result<(cpal::Stream, Wav), String> {
     )));
     let w = writer.clone();
     let err_fn = |e| eprintln!("Error en el stream de audio: {e}");
+    let level = Arc::new(LevelReporter::new(app.clone()));
 
     let stream = match supported.sample_format() {
         cpal::SampleFormat::F32 => device.build_input_stream(
             &supported.clone().into(),
-            move |data: &[f32], _| push(&w, data, |s| (s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16),
+            move |data: &[f32], _| {
+                level.report(peak_f32(data));
+                push(&w, data, |s| (s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16)
+            },
             err_fn,
             None,
         ),
         cpal::SampleFormat::I16 => device.build_input_stream(
             &supported.clone().into(),
-            move |data: &[i16], _| push(&w, data, |s| s),
+            move |data: &[i16], _| {
+                level.report(peak_i16(data));
+                push(&w, data, |s| s)
+            },
             err_fn,
             None,
         ),
