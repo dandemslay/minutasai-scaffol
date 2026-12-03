@@ -12,7 +12,7 @@ use tauri::AppHandle;
 
 use crate::data_dir;
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct Recording {
     pub id: i64,
     pub name: String,
@@ -134,11 +134,10 @@ pub struct SearchHit {
 /// Transcripción asociada a una grabación, si existe.
 ///
 /// El prefijo `-16k` lo agrega `asr::prepare_audio` al preparar el audio.
-fn transcript_path(app: &AppHandle, rec: &Recording) -> Option<PathBuf> {
+fn transcript_path(transcripts_dir: &Path, rec: &Recording) -> Option<PathBuf> {
     let stem = Path::new(&rec.path).file_stem()?.to_str()?;
-    let dir = data_dir(app).ok()?.join("transcripts");
     for name in [format!("{stem}-16k.txt"), format!("{stem}.txt")] {
-        let p = dir.join(name);
+        let p = transcripts_dir.join(name);
         if p.exists() {
             return Some(p);
         }
@@ -151,17 +150,22 @@ fn transcript_path(app: &AppHandle, rec: &Recording) -> Option<PathBuf> {
 #[tauri::command]
 pub fn search_recordings(app: AppHandle, query: Option<String>) -> Result<Vec<SearchHit>, String> {
     let all = list_recordings(app.clone())?;
+    let transcripts = data_dir(&app)?.join("transcripts");
+    Ok(search_in(&all, &transcripts, query.as_deref()))
+}
+
+/// Lógica de búsqueda, separada del comando para poder probarla.
+fn search_in(all: &[Recording], transcripts_dir: &Path, query: Option<&str>) -> Vec<SearchHit> {
     let q = query.unwrap_or_default().trim().to_lowercase();
     if q.is_empty() {
-        return Ok(
-            all.into_iter()
-                .map(|recording| SearchHit {
-                    recording,
-                    excerpt: String::new(),
-                    transcript_path: String::new(),
-                })
-                .collect(),
-        );
+        return all
+            .iter()
+            .map(|recording| SearchHit {
+                recording: recording.clone(),
+                excerpt: String::new(),
+                transcript_path: String::new(),
+            })
+            .collect();
     }
 
     let mut hits = Vec::new();
@@ -169,13 +173,13 @@ pub fn search_recordings(app: AppHandle, query: Option<String>) -> Result<Vec<Se
         // El nombre de la grabación también cuenta como coincidencia.
         if rec.name.to_lowercase().contains(&q) {
             hits.push(SearchHit {
-                recording: rec,
+                recording: rec.clone(),
                 excerpt: String::new(),
                 transcript_path: String::new(),
             });
             continue;
         }
-        let Some(path) = transcript_path(&app, &rec) else {
+        let Some(path) = transcript_path(transcripts_dir, rec) else {
             continue;
         };
         let Ok(text) = fs::read_to_string(&path) else {
@@ -185,12 +189,12 @@ pub fn search_recordings(app: AppHandle, query: Option<String>) -> Result<Vec<Se
             continue;
         };
         hits.push(SearchHit {
-            recording: rec,
+            recording: rec.clone(),
             excerpt,
             transcript_path: path.to_string_lossy().into_owned(),
         });
     }
-    Ok(hits)
+    hits
 }
 
 /// Recorta el texto alrededor de la primera coincidencia.
@@ -302,5 +306,73 @@ mod tests {
         let ex = excerpt_around(text, "equipo").expect("debe encontrar la coincidencia");
         // Debe seguir siendo UTF-8 válido (println de String no puede fallar).
         assert!(ex.contains("equipo"));
+    }
+
+    /// Prepara una carpeta con una transcripción y su grabación, y devuelve
+    /// (grabaciones, carpeta de transcripciones).
+    fn fixture(nombre: &str, transcripcion: &str) -> (Vec<Recording>, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("minutasai-search-{nombre}"));
+        let _ = fs::remove_dir_all(&dir);
+        let rec_dir = dir.join("recordings");
+        let tr_dir = dir.join("transcripts");
+        fs::create_dir_all(&rec_dir).unwrap();
+        fs::create_dir_all(&tr_dir).unwrap();
+
+        let wav = rec_dir.join(format!("{nombre}.wav"));
+        fs::write(&wav, b"RIFF").unwrap();
+        fs::write(tr_dir.join(format!("{nombre}-16k.txt")), transcripcion).unwrap();
+
+        let rec = Recording {
+            id: 1,
+            name: nombre.to_string(),
+            path: wav.to_string_lossy().into_owned(),
+            duration_ms: 1000,
+            created_at: 0,
+        };
+        (vec![rec], tr_dir)
+    }
+
+    #[test]
+    fn la_busqueda_encuentra_texto_en_la_transcripcion() {
+        let (recs, tr_dir) = fixture("buscar", "El comité aprobó el presupuesto anual.");
+        let hits = search_in(&recs, &tr_dir, Some("presupuesto"));
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].excerpt.contains("presupuesto"));
+        assert!(hits[0].transcript_path.ends_with("buscar-16k.txt"));
+        let _ = fs::remove_dir_all(tr_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn la_busqueda_ignora_mayusculas_y_acentos() {
+        let (recs, tr_dir) = fixture("acentos", "Se revisó el presupuesto ANUAL.");
+        assert_eq!(search_in(&recs, &tr_dir, Some("anual")).len(), 1);
+        assert_eq!(search_in(&recs, &tr_dir, Some("ANUAL")).len(), 1);
+        let _ = fs::remove_dir_all(tr_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn la_busqueda_tambien_encuentra_por_nombre() {
+        let (recs, tr_dir) = fixture("reunion-de-equipo", "Contenido sin la palabra buscada.");
+        let hits = search_in(&recs, &tr_dir, Some("equipo"));
+        assert_eq!(hits.len(), 1);
+        // Coincide por el nombre, así que no hay excerpt.
+        assert!(hits[0].excerpt.is_empty());
+        let _ = fs::remove_dir_all(tr_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn una_busqueda_sin_resultados_devuelve_lista_vacia() {
+        let (recs, tr_dir) = fixture("vacio", "Nada que ver aquí.");
+        assert!(search_in(&recs, &tr_dir, Some("zzz")).is_empty());
+        let _ = fs::remove_dir_all(tr_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn una_busqueda_vacia_devuelve_todo_el_historial() {
+        let (recs, tr_dir) = fixture("todo", "Texto.");
+        let hits = search_in(&recs, &tr_dir, Some("   "));
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].excerpt.is_empty());
+        let _ = fs::remove_dir_all(tr_dir.parent().unwrap());
     }
 }
