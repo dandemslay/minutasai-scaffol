@@ -28,6 +28,10 @@ npm run tauri build              # instaladores en src-tauri/target/release/bund
 ```
 En modo portable (archivo `portable.flag` junto al .exe) grabaciones, roles y base de datos se guardan en `data/`.
 
+Windows 11 bloquea los instaladores sin firma con el aviso "Windows protected
+your PC". Para diagnosticar el bloqueo y para firmarlos con Azure Artifact
+Signing, ver [docs/FIRMA-CODIGO.md](docs/FIRMA-CODIGO.md).
+
 ## Transcripción local
 - Los modelos se descargan en el primer uso desde Hugging Face (whisper.cpp) a `data/models`.
 - `small` es un buen punto de partida; en CPU, `large-v3-turbo` puede ser lento.

@@ -6,16 +6,17 @@ Hazla en una máquina virtual limpia de Windows 10 y otra de Windows 11, sin Rus
 
 ## Instalador (NSIS)
 1. Ejecuta el instalador `MinutasAI_x.y.z_x64-setup.exe`. Se instala para el usuario actual, sin permisos de administrador.
-2. Abre la app. Debe cargar la interfaz (WebView2 viaja incluido como bootstrapper).
-3. Reproduce un video o música y pulsa Iniciar grabación. Espera 10 segundos y detén. Debe aparecer un `.wav` con sonido.
-4. Repite el paso 3 marcando "Incluir el micrófono". El `.wav` debe traer la voz del micro mezclada con el audio del sistema.
-5. En la pestaña Grabar, usa la caja de búsqueda del historial con una palabra que aparezca en una transcripción. Debe filtrar y mostrar el fragmento del texto.
-6. En Transcribir, elige ese archivo, motor Whisper local, modelo `tiny` e idioma Español. El modelo se descarga y se muestran segmentos.
-7. Importa un `.mp4` o `.mp3` y repite. Confirma que ffmpeg convierte sin errores.
-8. En Ajustes, configura un proveedor (o Ollama local), guarda el token y genera una minuta con el rol PM.
-9. Exporta a `.md`, `.docx` y `.pdf`; abre el `.docx` en Word y el `.pdf` en un visor. Comprueba que el PDF trae título, secciones y viñetas.
-10. Cambia el idioma de la barra lateral a English. Toda la interfaz, incluidos los errores, debe cambiar a inglés. Vuelve a Español.
-11. Desinstala desde Configuración de Windows y verifica que no queda el programa.
+2. Si Windows 11 lo bloquea con "Windows protected your PC", no es un fallo del instalador: es SmartScreen o Smart App Control por falta de firma. Ver [FIRMA-CODIGO.md](FIRMA-CODIGO.md); como prueba rápida, `Unblock-File -Path <instalador>` o usar el portable en ZIP, que no dispara la comprobación de reputación.
+3. Abre la app. Debe cargar la interfaz (WebView2 viaja incluido como bootstrapper).
+4. Reproduce un video o música y pulsa Iniciar grabación. Espera 10 segundos y detén. Debe aparecer un `.wav` con sonido.
+5. Repite el paso 4 marcando "Incluir el micrófono". El `.wav` debe traer la voz del micro mezclada con el audio del sistema.
+6. En la pestaña Grabar, usa la caja de búsqueda del historial con una palabra que aparezca en una transcripción. Debe filtrar y mostrar el fragmento del texto.
+7. En Transcribir, elige ese archivo, motor Whisper local, modelo `tiny` e idioma Español. El modelo se descarga y se muestran segmentos.
+8. Importa un `.mp4` o `.mp3` y repite. Confirma que ffmpeg convierte sin errores.
+9. En Ajustes, configura un proveedor (o Ollama local), guarda el token y genera una minuta con el rol PM.
+10. Exporta a `.md`, `.docx` y `.pdf`; abre el `.docx` en Word y el `.pdf` en un visor. Comprueba que el PDF trae título, secciones y viñetas.
+11. Cambia el idioma de la barra lateral a English. Toda la interfaz, incluidos los errores, debe cambiar a inglés. Vuelve a Español.
+12. Desinstala desde Configuración de Windows y verifica que no queda el programa.
 
 ## Portable (zip)
 1. Descomprime `MinutasAI-portable.zip` en una carpeta cualquiera, por ejemplo el escritorio.

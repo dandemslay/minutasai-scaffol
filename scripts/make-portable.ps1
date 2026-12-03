@@ -13,5 +13,11 @@ Copy-Item "src-tauri/target/release/minutasai.exe" $out -Force
 Copy-Item "src-tauri/target/release/ffmpeg.exe" $out -Force
 New-Item "$out/portable.flag" -ItemType File -Force | Out-Null
 
+# Tauri restaura el binario sin firmar despues de empaquetar (lo parchea
+# entre MSI y NSIS), asi que el portable hay que firmarlo aparte.
+if ($env:ARTIFACT_SIGNING_ENDPOINT) {
+  & ./scripts/sign.ps1 -Path "$out/minutasai.exe"
+}
+
 Compress-Archive -Path $out -DestinationPath "dist-portable/MinutasAI-portable.zip" -Force
 Write-Host "Listo: dist-portable/MinutasAI-portable.zip"
