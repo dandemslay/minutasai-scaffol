@@ -3,3 +3,5 @@ dist
 dist-portable
 src-tauri/target
 src-tauri/gen
+# ffmpeg sidecar: se descarga con scripts/fetch-ffmpeg.ps1 (CI y local)
+src-tauri/binaries/

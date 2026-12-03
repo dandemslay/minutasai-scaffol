@@ -5,7 +5,9 @@ edition = "2021"
 
 [lib]
 name = "minutasai_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# cdylib omitido: el linker MinGW falla con "export ordinal too large" (límite de 65535
+# exports de PE/COFF) al compilar el DLL. Solo se necesita el exe en escritorio.
+crate-type = ["staticlib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
