@@ -13,6 +13,7 @@ type ModelInfo = { id: string; label: string; installed: boolean };
 type Segment = { start_ms: number; end_ms: number; text: string };
 type Transcript = { text: string; segments: Segment[]; txt_path: string; srt_path: string };
 type Recording = { id: number; name: string; path: string; duration_ms: number; created_at: number };
+type SearchHit = Recording & { excerpt: string; transcript_path: string };
 
 const MEDIA_RE = /\.(wav|mp3|m4a|flac|ogg|mp4|mkv|mov|webm)$/i;
 
@@ -35,6 +36,8 @@ function Recorder({
   const [file, setFile] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<Recording[]>([]);
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [query, setQuery] = useState("");
   const [level, setLevel] = useState(0);
   const [withMic, setWithMic] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -66,6 +69,25 @@ function Recorder({
       /* el historial es opcional */
     }
   }
+
+  // Búsqueda por texto en el historial (nombre y transcripción).
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) {
+      setHits(null);
+      return;
+    }
+    let disposed = false;
+    const id = window.setTimeout(() => {
+      invoke<SearchHit[]>("search_recordings", { query: q })
+        .then((r) => !disposed && setHits(r))
+        .catch(() => !disposed && setHits([]));
+    }, 250);
+    return () => {
+      disposed = true;
+      window.clearTimeout(id);
+    };
+  }, [query]);
 
   useEffect(() => {
     refreshHistory();
@@ -155,11 +177,28 @@ function Recorder({
       {file && <p className="path">{t("record.file", { path: file })}</p>}
       {error && <p className="error">{error}</p>}
 
-      {history.length > 0 && (
+      {(history.length > 0 || hits) && (
         <div className="history">
           <h3>{t("record.history")}</h3>
+          <input
+            className="search"
+            type="search"
+            placeholder={t("record.searchPlaceholder")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label={t("record.searchPlaceholder")}
+          />
+          {hits !== null && (
+            <p className="muted">
+              {hits.length === 0
+                ? t("record.searchEmpty")
+                : hits.length === 1
+                  ? t("record.searchResultsOne")
+                  : t("record.searchResults", { n: hits.length })}
+            </p>
+          )}
           <ul>
-            {history.map((r) => (
+            {(hits ?? history.map((r) => ({ ...r, excerpt: "", transcript_path: "" }))).map((r) => (
               <li key={r.id}>
                 <span className="h-name">{r.name}</span>
                 <span className="h-meta">
@@ -172,6 +211,7 @@ function Recorder({
                 <button className="btn small" onClick={() => remove(r.id)}>
                   {t("record.delete")}
                 </button>
+                {r.excerpt && <p className="h-excerpt">{r.excerpt}</p>}
               </li>
             ))}
           </ul>

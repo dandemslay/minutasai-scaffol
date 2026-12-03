@@ -119,6 +119,109 @@ pub fn list_recordings(app: AppHandle) -> Result<Vec<Recording>, String> {
     Ok(list)
 }
 
+/// Resultado de una búsqueda en el historial: la grabación y, si existe, la
+/// transcripción donde se encontró el texto.
+#[derive(Serialize)]
+pub struct SearchHit {
+    #[serde(flatten)]
+    pub recording: Recording,
+    /// Fragmento del texto alrededor de la coincidencia.
+    pub excerpt: String,
+    /// Ruta del archivo de transcripción (vacía si no hay).
+    pub transcript_path: String,
+}
+
+/// Transcripción asociada a una grabación, si existe.
+///
+/// El prefijo `-16k` lo agrega `asr::prepare_audio` al preparar el audio.
+fn transcript_path(app: &AppHandle, rec: &Recording) -> Option<PathBuf> {
+    let stem = Path::new(&rec.path).file_stem()?.to_str()?;
+    let dir = data_dir(app).ok()?.join("transcripts");
+    for name in [format!("{stem}-16k.txt"), format!("{stem}.txt")] {
+        let p = dir.join(name);
+        if p.exists() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+/// Busca en el historial por nombre de grabación y por el texto de la
+/// transcripción. Sin texto, devuelve todo el historial.
+#[tauri::command]
+pub fn search_recordings(app: AppHandle, query: Option<String>) -> Result<Vec<SearchHit>, String> {
+    let all = list_recordings(app.clone())?;
+    let q = query.unwrap_or_default().trim().to_lowercase();
+    if q.is_empty() {
+        return Ok(
+            all.into_iter()
+                .map(|recording| SearchHit {
+                    recording,
+                    excerpt: String::new(),
+                    transcript_path: String::new(),
+                })
+                .collect(),
+        );
+    }
+
+    let mut hits = Vec::new();
+    for rec in all {
+        // El nombre de la grabación también cuenta como coincidencia.
+        if rec.name.to_lowercase().contains(&q) {
+            hits.push(SearchHit {
+                recording: rec,
+                excerpt: String::new(),
+                transcript_path: String::new(),
+            });
+            continue;
+        }
+        let Some(path) = transcript_path(&app, &rec) else {
+            continue;
+        };
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Some(excerpt) = excerpt_around(&text, &q) else {
+            continue;
+        };
+        hits.push(SearchHit {
+            recording: rec,
+            excerpt,
+            transcript_path: path.to_string_lossy().into_owned(),
+        });
+    }
+    Ok(hits)
+}
+
+/// Recorta el texto alrededor de la primera coincidencia.
+fn excerpt_around(text: &str, needle: &str) -> Option<String> {
+    let lower = text.to_lowercase();
+    let pos = lower.find(needle)?;
+    // Un poco de contexto antes y después.
+    let start = pos.saturating_sub(60);
+    let end = (pos + needle.len() + 90).min(text.len());
+    // Corta en los límites de caracteres UTF-8.
+    let start = text
+        .char_indices()
+        .map(|(i, _)| i)
+        .find(|i| *i >= start)
+        .unwrap_or(0);
+    let end = text
+        .char_indices()
+        .map(|(i, _)| i)
+        .find(|i| *i >= end)
+        .unwrap_or(text.len());
+    let mut out = String::new();
+    if start > 0 {
+        out.push('…');
+    }
+    out.push_str(text[start..end].trim());
+    if end < text.len() {
+        out.push('…');
+    }
+    Some(out.replace(['\r', '\n'], " "))
+}
+
 /// Elimina la entrada del historial y, si el WAV sigue dentro de la carpeta
 /// de grabaciones de la app, también el archivo.
 #[tauri::command]
@@ -166,5 +269,38 @@ mod tests {
         w.finalize().unwrap();
         assert_eq!(wav_duration_ms(&path), 100);
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn el_excerpt_recorta_alrededor_de_la_coincidencia() {
+        let text = "La reunión empezó a las nueve de la mañana en la sala grande. \
+            Revisamos el presupuesto del trimestre con detalle, línea por línea, \
+            y se aprobó en segunda ronda. Después multivimos los riesgos pendientes \
+            y acordamos fecha para la próxima revisión.";
+        let ex = excerpt_around(text, "presupuesto").expect("debe encontrar la coincidencia");
+        assert!(ex.contains("presupuesto"));
+        // Recorta: no devuelve el texto completo.
+        assert!(ex.len() < text.len());
+        assert!(ex.starts_with('…'), "debe marcar el recorte inicial");
+    }
+
+    #[test]
+    fn el_excerpt_devuelve_el_texto_entero_si_es_corto() {
+        let text = "Hablan del presupuesto.";
+        let ex = excerpt_around(text, "presupuesto").expect("debe encontrar la coincidencia");
+        assert_eq!(ex, "Hablan del presupuesto.");
+    }
+
+    #[test]
+    fn el_excerpt_devuelve_none_sin_coincidencia() {
+        assert!(excerpt_around("hola mundo", "xyz").is_none());
+    }
+
+    #[test]
+    fn el_excerpt_no_parte_caracteres_utf8() {
+        let text = "Reunión con el equipo: analizamos los costos del proyecto.";
+        let ex = excerpt_around(text, "equipo").expect("debe encontrar la coincidencia");
+        // Debe seguir siendo UTF-8 válido (println de String no puede fallar).
+        assert!(ex.contains("equipo"));
     }
 }

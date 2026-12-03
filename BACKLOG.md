@@ -47,6 +47,6 @@ Estimaciones aproximadas para una persona. Marcar con [x] al completar.
 ## Fase 5 · Extras
 - [ ] Separación por hablante (pyannote como sidecar, requiere token de Hugging Face)
 - [ ] Captura en macOS (ScreenCaptureKit) y Linux (PipeWire)
-- [ ] Búsqueda de texto en el historial
+- [x] Búsqueda de texto en el historial
 - [ ] Resumen en vivo durante la reunión
 - [x] Interfaz en inglés y español

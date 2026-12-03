@@ -41,6 +41,10 @@ const es = {
   "record.withMic": "Incluir el micrófono (se mezcla con el audio del sistema)",
   "record.file": "Archivo: {path}",
   "record.history": "Grabaciones anteriores",
+  "record.searchPlaceholder": "Buscar en el historial",
+  "record.searchEmpty": "No hay coincidencias",
+  "record.searchResults": "{n} coincidencias",
+  "record.searchResultsOne": "1 coincidencia",
   "record.transcribe": "Transcribir",
   "record.delete": "Borrar",
 
@@ -162,6 +166,10 @@ const en: Record<MsgKey, string> = {
   "record.withMic": "Include the microphone (mixed with the system audio)",
   "record.file": "File: {path}",
   "record.history": "Previous recordings",
+  "record.searchPlaceholder": "Search the history",
+  "record.searchEmpty": "No matches",
+  "record.searchResults": "{n} matches",
+  "record.searchResultsOne": "1 match",
   "record.transcribe": "Transcribe",
   "record.delete": "Delete",
 

@@ -208,6 +208,7 @@ pub fn run() {
             get_lang,
             set_lang,
             history::list_recordings,
+            history::search_recordings,
             history::delete_recording,
             list_roles,
             save_role,
