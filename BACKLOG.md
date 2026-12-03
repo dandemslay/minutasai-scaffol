@@ -41,7 +41,7 @@ Estimaciones aproximadas para una persona. Marcar con [x] al completar.
 - [x] Incluir ffmpeg.exe en el instalador y en el zip portable
 - [x] WebView2: runtime fijo o bootstrapper para Windows 10
 - [x] GitHub Actions: CI (tsc, cargo check y test) y release con instaladores y portable (solo Windows por ahora)
-- [ ] Firma de código del .exe (opcional)
+- [x] Firma de código del .exe (opcional) — con Azure Artifact Signing; ver docs/FIRMA-CODIGO.md
 - [ ] Ejecutar la prueba de humo en una VM limpia (guía en docs/PRUEBA-DE-HUMO.md)
 
 ## Fase 5 · Extras
