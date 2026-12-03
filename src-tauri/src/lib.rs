@@ -1,12 +1,13 @@
 pub mod asr;
 mod audio;
 mod export;
+mod history;
 pub mod llm;
 
 use serde::Serialize;
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -62,14 +63,16 @@ fn start_recording(app: AppHandle, state: State<AppState>) -> Result<String, Str
 }
 
 #[tauri::command]
-fn stop_recording(state: State<AppState>) -> Result<String, String> {
+fn stop_recording(app: AppHandle, state: State<AppState>) -> Result<String, String> {
     let rec = state
         .recorder
         .lock()
         .map_err(|e| e.to_string())?
         .take()
         .ok_or("No hay una grabación en curso")?;
-    rec.stop()
+    let path = rec.stop()?;
+    history::add(&app, Path::new(&path));
+    Ok(path)
 }
 
 fn field(content: &str, key: &str) -> Option<String> {
@@ -155,6 +158,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             start_recording,
             stop_recording,
+            history::list_recordings,
+            history::delete_recording,
             list_roles,
             save_role,
             import_role,

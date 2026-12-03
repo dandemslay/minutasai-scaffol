@@ -10,6 +10,7 @@ type Settings = { provider: string; base_url: string; model: string };
 type ModelInfo = { id: string; label: string; installed: boolean };
 type Segment = { start_ms: number; end_ms: number; text: string };
 type Transcript = { text: string; segments: Segment[]; txt_path: string; srt_path: string };
+type Recording = { id: number; name: string; path: string; duration_ms: number; created_at: number };
 
 const MEDIA_RE = /\.(wav|mp3|m4a|flac|ogg|mp4|mkv|mov|webm)$/i;
 
@@ -25,14 +26,33 @@ function fmt(total: number) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-function Recorder({ onFile }: { onFile: (path: string) => void }) {
+function Recorder({
+  onFile,
+  onUse,
+}: {
+  onFile: (path: string) => void;
+  onUse: (path: string) => void;
+}) {
   const [recording, setRecording] = useState(false);
   const [secs, setSecs] = useState(0);
   const [file, setFile] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [history, setHistory] = useState<Recording[]>([]);
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearInterval(timer.current), []);
+
+  async function refreshHistory() {
+    try {
+      setHistory(await invoke<Recording[]>("list_recordings"));
+    } catch {
+      /* el historial es opcional */
+    }
+  }
+
+  useEffect(() => {
+    refreshHistory();
+  }, []);
 
   async function start() {
     setError(null);
@@ -53,10 +73,20 @@ function Recorder({ onFile }: { onFile: (path: string) => void }) {
       const path = await invoke<string>("stop_recording");
       setFile(path);
       onFile(path);
+      refreshHistory();
     } catch (e) {
       setError(String(e));
     }
     setRecording(false);
+  }
+
+  async function remove(id: number) {
+    try {
+      await invoke("delete_recording", { id });
+      setHistory((h) => h.filter((r) => r.id !== id));
+    } catch (e) {
+      setError(String(e));
+    }
   }
 
   return (
@@ -76,6 +106,29 @@ function Recorder({ onFile }: { onFile: (path: string) => void }) {
       )}
       {file && <p className="path">Archivo: {file}</p>}
       {error && <p className="error">{error}</p>}
+
+      {history.length > 0 && (
+        <div className="history">
+          <h3>Grabaciones anteriores</h3>
+          <ul>
+            {history.map((r) => (
+              <li key={r.id}>
+                <span className="h-name">{r.name}</span>
+                <span className="h-meta">
+                  {fmt(Math.round(r.duration_ms / 1000))} ·{" "}
+                  {new Date(r.created_at * 1000).toLocaleString()}
+                </span>
+                <button className="btn small" onClick={() => onUse(r.path)}>
+                  Transcribir
+                </button>
+                <button className="btn small" onClick={() => remove(r.id)}>
+                  Borrar
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }
@@ -602,7 +655,15 @@ export default function App() {
         </button>
       </nav>
       <main>
-        {tab === "grabar" && <Recorder onFile={setLastFile} />}
+        {tab === "grabar" && (
+          <Recorder
+            onFile={setLastFile}
+            onUse={(p) => {
+              setLastFile(p);
+              setTab("transcribir");
+            }}
+          />
+        )}
         {tab === "transcribir" && <Transcribe initialFile={lastFile} onDone={setTranscript} />}
         {tab === "minuta" && <Minutes transcript={transcript} minutes={minutes} setMinutes={setMinutes} />}
         {tab === "ajustes" && <SettingsPanel />}
