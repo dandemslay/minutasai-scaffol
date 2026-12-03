@@ -46,7 +46,11 @@ pub(crate) fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-fn start_recording(app: AppHandle, state: State<AppState>) -> Result<String, String> {
+fn start_recording(
+    app: AppHandle,
+    state: State<AppState>,
+    with_mic: Option<bool>,
+) -> Result<String, String> {
     let mut slot = state.recorder.lock().map_err(|e| e.to_string())?;
     if slot.is_some() {
         return Err("Ya hay una grabación en curso".into());
@@ -58,7 +62,7 @@ fn start_recording(app: AppHandle, state: State<AppState>) -> Result<String, Str
         .map_err(|e| e.to_string())?
         .as_secs();
     let path = dir.join(format!("rec-{ts}.wav"));
-    *slot = Some(audio::start(path.clone(), app.clone())?);
+    *slot = Some(audio::start(path.clone(), app.clone(), with_mic.unwrap_or(false))?);
     Ok(path.to_string_lossy().into_owned())
 }
 

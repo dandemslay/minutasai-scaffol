@@ -39,6 +39,7 @@ function Recorder({
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<Recording[]>([]);
   const [level, setLevel] = useState(0);
+  const [withMic, setWithMic] = useState(false);
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearInterval(timer.current), []);
@@ -76,7 +77,7 @@ function Recorder({
   async function start() {
     setError(null);
     try {
-      const path = await invoke<string>("start_recording");
+      const path = await invoke<string>("start_recording", { withMic });
       setFile(path);
       setSecs(0);
       setLevel(0);
@@ -119,6 +120,7 @@ function Recorder({
       {recording && (
         <p className="consent" role="status">
           Grabación en curso: avisa a todos los participantes y pide su consentimiento antes de continuar.
+          {withMic && " Se está capturando también el micrófono."}
         </p>
       )}
       <div className={`clock ${recording ? "live" : ""}`}>
@@ -143,7 +145,17 @@ function Recorder({
       {recording ? (
         <button className="btn stop" onClick={stop}>Detener grabación</button>
       ) : (
-        <button className="btn rec" onClick={start}>Iniciar grabación</button>
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={withMic}
+              onChange={(e) => setWithMic(e.target.checked)}
+            />
+            <span>Incluir el micrófono (se mezcla con el audio del sistema)</span>
+          </label>
+          <button className="btn rec" onClick={start}>Iniciar grabación</button>
+        </>
       )}
       {file && <p className="path">Archivo: {file}</p>}
       {error && <p className="error">{error}</p>}
