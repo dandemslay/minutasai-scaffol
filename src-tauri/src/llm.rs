@@ -72,7 +72,7 @@ pub fn delete_token(provider: String) -> Result<(), String> {
     }
 }
 
-fn split_chunks(text: &str, max: usize) -> Vec<String> {
+pub fn split_chunks(text: &str, max: usize) -> Vec<String> {
     let mut chunks = Vec::new();
     let mut cur = String::new();
     for line in text.lines() {
@@ -193,20 +193,4 @@ pub async fn generate_minutes(
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn split_chunks_respeta_el_maximo_y_las_lineas() {
-        assert_eq!(split_chunks("a\nb\nc", 3), vec!["a\nb".to_string(), "c".to_string()]);
-    }
-
-    #[test]
-    fn split_chunks_parte_lineas_largas() {
-        let chunks = split_chunks("abcdef", 4);
-        assert_eq!(chunks, vec!["abcd".to_string(), "ef".to_string()]);
-    }
 }

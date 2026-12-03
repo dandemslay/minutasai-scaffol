@@ -3,10 +3,14 @@ use std::{
     fs,
     io::{Cursor, Read, Write},
     path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     thread,
     time::Duration,
 };
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_shell::ShellExt;
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
@@ -51,6 +55,18 @@ pub struct Transcript {
     segments: Vec<Segment>,
     txt_path: String,
     srt_path: String,
+}
+
+/// Estado compartido entre la UI y las transcripciones en curso.
+#[derive(Default)]
+pub struct TranscribeState {
+    cancel: Arc<AtomicBool>,
+}
+
+/// Cancela la transcripción en curso (local o por API).
+#[tauri::command]
+pub fn cancel_transcription(cancel_state: State<TranscribeState>) {
+    cancel_state.cancel.store(true, Ordering::Relaxed);
 }
 
 fn model_file(id: &str) -> Result<&'static str, String> {
@@ -175,7 +191,7 @@ fn read_samples(path: &str) -> Result<Vec<f32>, String> {
         .collect()
 }
 
-fn srt_time(ms: i64) -> String {
+pub fn srt_time(ms: i64) -> String {
     let (h, m, s, r) = (ms / 3_600_000, (ms / 60_000) % 60, (ms / 1000) % 60, ms % 1000);
     format!("{h:02}:{m:02}:{s:02},{r:03}")
 }
@@ -183,6 +199,7 @@ fn srt_time(ms: i64) -> String {
 #[tauri::command]
 pub async fn transcribe(
     app: AppHandle,
+    cancel_state: State<'_, TranscribeState>,
     audio_path: String,
     model: String,
     language: String,
@@ -198,6 +215,10 @@ pub async fn transcribe(
         .and_then(|s| s.to_str())
         .unwrap_or("transcripcion")
         .to_string();
+
+    let cancel = cancel_state.cancel.clone();
+    cancel.store(false, Ordering::Relaxed);
+    let app2 = app.clone();
 
     tauri::async_runtime::spawn_blocking(move || -> Result<Transcript, String> {
         let samples = read_samples(&audio_path)?;
@@ -219,7 +240,23 @@ pub async fn transcribe(
             std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(4),
         );
 
+        // Progreso real: whisper reporta porcentaje (0-100) durante la decodificación.
+        let mut last_pct = -1i32;
+        params.set_progress_callback_safe(move |pct: i32| {
+            let p = pct.clamp(0, 100);
+            if p != last_pct {
+                last_pct = p;
+                let _ = app2.emit("transcribe-progress", Step { done: p as usize, total: 100 });
+            }
+        });
+        // Cancelación: el callback de aborto de whisper.cpp se consulta durante whisper_full.
+        let flag = cancel.clone();
+        params.set_abort_callback_safe(move || flag.load(Ordering::Relaxed));
+
         state.full(params, &samples).map_err(|e| e.to_string())?;
+        if cancel.load(Ordering::Relaxed) {
+            return Err("Transcripción cancelada".into());
+        }
 
         let n = state.full_n_segments().map_err(|e| e.to_string())?;
         let mut segments = Vec::new();
@@ -338,6 +375,7 @@ fn post_bytes(url: &str, key: &str, content_type: &str, body: &[u8]) -> Result<s
 #[tauri::command]
 pub async fn transcribe_api(
     app: AppHandle,
+    cancel_state: State<'_, TranscribeState>,
     audio_path: String,
     engine: String,
     language: String,
@@ -357,6 +395,9 @@ pub async fn transcribe_api(
         .unwrap_or("transcripcion")
         .to_string();
 
+    let cancel = cancel_state.cancel.clone();
+    cancel.store(false, Ordering::Relaxed);
+
     tauri::async_runtime::spawn_blocking(move || -> Result<Transcript, String> {
         let samples = read_samples(&audio_path)?;
         let chunk = CHUNK_SECS * SR;
@@ -367,6 +408,10 @@ pub async fn transcribe_api(
         let mut segments: Vec<Segment> = Vec::new();
 
         for (i, part) in samples.chunks(chunk).enumerate() {
+            // La cancelación surte efecto entre partes de 10 minutos.
+            if cancel.load(Ordering::Relaxed) {
+                return Err("Transcripción cancelada".into());
+            }
             let _ = app.emit("transcribe-progress", Step { done: i, total });
             let offset_ms = (i * CHUNK_SECS * 1000) as i64;
             let part_ms = (part.len() * 1000 / SR) as i64;
@@ -413,14 +458,4 @@ pub async fn transcribe_api(
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn srt_time_formatea_horas_minutos_segundos() {
-        assert_eq!(srt_time(3_723_456), "01:02:03,456");
-    }
 }

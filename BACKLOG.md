@@ -15,15 +15,15 @@ Estimaciones aproximadas para una persona. Marcar con [x] al completar.
 ## Fase 2 · Transcripción (1 a 2 semanas)
 - [x] ffmpeg como sidecar: extraer audio de video o audio y normalizar a WAV 16 kHz mono
 - [x] Importar archivo desde la UI con selector de archivos
-- [ ] Importar arrastrando y soltando
+- [x] Importar arrastrando y soltando
 - [x] Whisper local con whisper-rs; descarga de modelos con barra de progreso
 - [x] Proveedor Groq para transcripción en la nube (Whisper por API)
 - [x] Proveedor Hugging Face con token
 - [x] Proveedor OpenAI (de pago) para transcripción
 - [x] Tokens en el almacén seguro del sistema (crate keyring), nunca en texto plano
 - [x] Guardar transcripción con segmentos y tiempos; exportar .txt y .srt
-- [ ] Barra de progreso real durante la transcripción
-- [ ] Cancelar transcripciones largas
+- [x] Barra de progreso real durante la transcripción
+- [x] Cancelar transcripciones largas
 - [ ] Aceleración por GPU (features vulkan o cuda de whisper-rs)
 
 ## Fase 3 · Minutas por rol (1 a 2 semanas)

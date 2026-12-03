@@ -1,7 +1,7 @@
-mod asr;
+pub mod asr;
 mod audio;
 mod export;
-mod llm;
+pub mod llm;
 
 use serde::Serialize;
 use std::{
@@ -151,6 +151,7 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .manage(asr::TranscribeState::default())
         .invoke_handler(tauri::generate_handler![
             start_recording,
             stop_recording,
@@ -168,7 +169,8 @@ pub fn run() {
             asr::download_model,
             asr::prepare_audio,
             asr::transcribe,
-            asr::transcribe_api
+            asr::transcribe_api,
+            asr::cancel_transcription
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar MinutasAI");

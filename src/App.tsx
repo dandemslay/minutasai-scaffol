@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
 type Tab = "grabar" | "transcribir" | "minuta" | "ajustes";
@@ -9,6 +10,8 @@ type Settings = { provider: string; base_url: string; model: string };
 type ModelInfo = { id: string; label: string; installed: boolean };
 type Segment = { start_ms: number; end_ms: number; text: string };
 type Transcript = { text: string; segments: Segment[]; txt_path: string; srt_path: string };
+
+const MEDIA_RE = /\.(wav|mp3|m4a|flac|ogg|mp4|mkv|mov|webm)$/i;
 
 const steps: { id: Tab; label: string; hint: string }[] = [
   { id: "grabar", label: "Grabar", hint: "Audio del sistema" },
@@ -96,12 +99,19 @@ function Transcribe({
   const [status, setStatus] = useState("");
   const [pct, setPct] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const [result, setResult] = useState<Transcript | null>(null);
   const busy = status !== "";
 
   async function refreshModels() {
     setModels(await invoke<ModelInfo[]>("list_models"));
   }
+
+  // Archivo soltado con el ratón (drag & drop) desde cualquier pestaña.
+  useEffect(() => {
+    if (initialFile) setFile(initialFile);
+  }, [initialFile]);
 
   useEffect(() => {
     refreshModels().catch((e) => setError(String(e)));
@@ -110,9 +120,8 @@ function Transcribe({
       setPct(total > 0 ? Math.round((downloaded / total) * 100) : null);
     });
     const off2 = listen<{ done: number; total: number }>("transcribe-progress", (ev) => {
-      if (ev.payload.done < ev.payload.total) {
-        setStatus(`Transcribiendo en la nube: parte ${ev.payload.done + 1} de ${ev.payload.total}`);
-      }
+      const { done, total } = ev.payload;
+      if (total > 0) setPct(Math.round((done / total) * 100));
     });
     return () => {
       off.then((fn) => fn());
@@ -131,7 +140,9 @@ function Transcribe({
   async function run() {
     if (!file) return;
     setError(null);
+    setNotice(null);
     setResult(null);
+    setCancelling(false);
     try {
       if (engine === "local" && !models.find((m) => m.id === model)?.installed) {
         setStatus("Descargando el modelo (solo la primera vez)");
@@ -153,10 +164,23 @@ function Transcribe({
       setResult(t);
       onDone(t);
     } catch (e) {
-      setError(String(e));
+      const msg = String(e);
+      if (msg.includes("cancelada")) setNotice(msg);
+      else setError(msg);
     } finally {
       setStatus("");
       setPct(null);
+      setCancelling(false);
+    }
+  }
+
+  async function cancel() {
+    setCancelling(true);
+    try {
+      await invoke("cancel_transcription");
+    } catch (e) {
+      setError(String(e));
+      setCancelling(false);
     }
   }
 
@@ -201,12 +225,19 @@ function Transcribe({
       </div>
       <button className="btn rec" onClick={run} disabled={busy || !file}>Transcribir</button>
       {busy && (
-        <p className="muted" role="status">
-          {status}
-          {pct !== null ? ` (${pct}%)` : "…"}
-        </p>
+        <div className="progress" role="status">
+          <div className="bar">
+            <div className="fill" style={{ width: `${pct ?? 0}%` }} />
+          </div>
+          <span className="pct">{pct !== null ? `${pct}%` : "…"}</span>
+          <button className="btn" onClick={cancel} disabled={cancelling}>
+            {cancelling ? "Cancelando…" : "Cancelar"}
+          </button>
+        </div>
       )}
+      {busy && <p className="muted">{status}</p>}
       {error && <p className="error">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
       {result && (
         <>
           <p className="path">Guardado en: {result.txt_path} y {result.srt_path}</p>
@@ -522,6 +553,31 @@ export default function App() {
   const [lastFile, setLastFile] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
   const [minutes, setMinutes] = useState("");
+
+  // Archivos soltados sobre la ventana: van directo a Transcribir.
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    getCurrentWindow()
+      .onDragDropEvent((ev) => {
+        if (ev.payload.type !== "drop") return;
+        const path = ev.payload.paths.find((p) => MEDIA_RE.test(p));
+        if (path) {
+          setLastFile(path);
+          setTab("transcribir");
+        }
+      })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
   return (
     <>
     <div className="shell">
