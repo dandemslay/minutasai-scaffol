@@ -10,7 +10,7 @@ Estimaciones aproximadas para una persona. Marcar con [x] al completar.
 - [x] Medidor de nivel en vivo (evento Rust → UI)
 - [x] Aviso de consentimiento visible mientras se graba
 - [x] Historial de grabaciones en SQLite (nombre, duración, fecha)
-- [ ] Manejar cambio de dispositivo de salida durante la grabación
+- [x] Manejar cambio de dispositivo de salida durante la grabación
 
 ## Fase 2 · Transcripción (1 a 2 semanas)
 - [x] ffmpeg como sidecar: extraer audio de video o audio y normalizar a WAV 16 kHz mono

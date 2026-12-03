@@ -35,6 +35,7 @@ function Recorder({
   const [secs, setSecs] = useState(0);
   const [file, setFile] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [history, setHistory] = useState<Recording[]>([]);
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [query, setQuery] = useState("");
@@ -61,6 +62,25 @@ function Recorder({
       unlisten?.();
     };
   }, []);
+
+  // Aviso cuando el usuario cambia de dispositivo de salida a mitad de la
+  // grabación: la app reabre el loopback sobre el nuevo dispositivo.
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    listen<string>("recording-device-changed", (ev) => {
+      if (!disposed) setNotice(t("record.deviceChanged", { device: ev.payload }));
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [t]);
 
   async function refreshHistory() {
     try {
@@ -175,6 +195,7 @@ function Recorder({
         </>
       )}
       {file && <p className="path">{t("record.file", { path: file })}</p>}
+      {notice && <p role="status">{notice}</p>}
       {error && <p className="error">{error}</p>}
 
       {(history.length > 0 || hits) && (
