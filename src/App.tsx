@@ -565,10 +565,15 @@ function Minutes({
     }
   }
 
-  async function exportAs(ext: "md" | "docx") {
+  async function exportAs(ext: "md" | "docx" | "pdf") {
     const path = await save({
       defaultPath: `minuta.${ext}`,
-      filters: [{ name: ext === "md" ? "Markdown" : "Word", extensions: [ext] }],
+      filters: [
+        {
+          name: ext === "md" ? "Markdown" : ext === "pdf" ? "PDF" : "Word",
+          extensions: [ext],
+        },
+      ],
     });
     if (!path) return;
     try {
@@ -634,6 +639,7 @@ function Minutes({
             <button className="btn" onClick={copy}>Copiar</button>
             <button className="btn" onClick={() => exportAs("md")}>Guardar .md</button>
             <button className="btn" onClick={() => exportAs("docx")}>Guardar .docx</button>
+            <button className="btn" onClick={() => exportAs("pdf")}>Guardar .pdf</button>
             <button className="btn" onClick={() => window.print()}>Imprimir o guardar PDF</button>
           </div>
         </>

@@ -33,7 +33,7 @@ Estimaciones aproximadas para una persona. Marcar con [x] al completar.
 - [x] Transcripciones largas: dividir en fragmentos, resumir cada uno y consolidar con el prompt del rol
 - [x] Vista previa de la minuta con edición manual
 - [x] Exportar a Markdown, DOCX y PDF (el PDF se genera con Imprimir y guardar como PDF)
-- [ ] PDF generado directamente por la app, sin pasar por el diálogo de impresión
+- [x] PDF generado directamente por la app, sin pasar por el diálogo de impresión
 - [x] Manejo de límites de tasa y reintentos
 
 ## Fase 4 · Empaquetado (1 semana)

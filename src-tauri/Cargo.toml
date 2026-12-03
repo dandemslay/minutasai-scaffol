@@ -26,3 +26,4 @@ docx-rs = "0.4"
 # Versión fijada: la API de segmentos cambió en 0.14. Para GPU agrega features = ["vulkan"] o ["cuda"].
 whisper-rs = "=0.13.2"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
+genpdfi = "0.2.7"
