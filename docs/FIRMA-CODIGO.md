@@ -5,6 +5,27 @@ your PC"*. En este documento se explica qué lo bloquea, cómo diagnosticarlo y
 cómo firmarlo con Azure Artifact Signing (la opción recomendada si tu
 organización tiene acceso a Azure).
 
+## Resumen para Infinite
+
+| | |
+|---|---|
+| **Qué hay que usar** | Azure Artifact Signing, modelo **Public Trust** |
+| **Por qué Public Trust** | Es el único que Smart App Control acepta (CA del Trusted Root Program de Microsoft) |
+| **Infinite encaja** | Infinite Computer Solutions es de Virginia/Illinois (EE. UU.), dentro de las regiones admitidas |
+| **Región sugerida** | `eastus` → `https://eastus.codesigning.azure.net` |
+| **Quién lo hace** | El equipo de Azure de Infinite (hace falta una suscripción) |
+| **Cuánto tarda** | La validación de identidad la hace Microsoft: **1 a 30 días hábiles** |
+| **Mientras tanto** | Instalar el portable en ZIP, que no dispara la comprobación de reputación |
+
+El orden de los pasos:
+
+1. Azure: crear la cuenta y el perfil → `scripts/setup-artifact-signing.ps1`
+2. Portal de Azure: pedir la validación de identidad (**esto es lo que tarda**)
+3. Portal de Azure: crear la App Registration con el rol *Artifact Signing
+   Certificate Profile Signer*
+4. GitHub: crear tres secretos y tres variables
+5. Publicar un tag: el release sale firmado
+
 ## 1. Qué bloquea el instalador
 
 No es un solo bloqueo, son tres distintos y cada uno se resuelve distinto:
@@ -47,6 +68,22 @@ un ZIP a los archivos extraídos (a diferencia de una descarga directa del
 mientras que el `.exe` descargado sí los dispara. Es una buena opción para
 equipos donde no se puede instalar nada sin firma.
 
+### Si el equipo tiene Smart App Control en modo aplicación
+
+Ahí no vale ni "Ejecutar de todas formas" ni `Unblock-File`: Windows bloquea
+todo binario sin firma. Las salidas, en orden de coste:
+
+1. **El portable en ZIP**, si el bloqueo es solo de reputación.
+2. **Que TI lo autorice** con una política de WDAC/AppLocker que permita la
+   ruta de instalación. Funciona aunque no haya firma, pero requiere que el
+   equipo de TI escriba la política.
+3. **Firmar el instalador** (sección 3), que es la solución de fondo.
+4. **Desactivar Smart App Control** en ese equipo:
+   *Configuración → Privacidad y seguridad → Seguridad de Windows →
+   Control de aplicaciones y navegador → Control de aplicaciones inteligente →
+   Desactivar*. Es irreversible sin reinstalar Windows, así que conviene
+   reservarlo para pruebas.
+
 ## 3. Firmar con Azure Artifact Signing
 
 Azure Artifact Signing (antes *Trusted Signing*) es el servicio de Microsoft
@@ -63,28 +100,92 @@ acepta sin avisos y Smart App Control lo permite.
   factura con la razón social, etc.).
 - **Restricción geográfica**: los certificados *Public Trust* solo se emiten a
   organizaciones en Estados Unidos, Canadá, UE, Reino Unido, Australia, Nueva
-  Zelanda, Japón, Corea del Sur, Singapur, Suiza, Noruega e Israel. Si la
-  organización está fuera de esa lista, la alternativa es *Private Trust*,
-  que exige instalar la raíz en cada equipo (lo hace el equipo de TI).
+  Zelanda, Japón, Corea del Sur, Singapur, Suiza, Noruega e Israel. Infinite
+  Computer Solutions tiene su sede en Virginia e Illinois, así que **cabe en
+  Public Trust**.
 - Rol *Artifact Signing Certificate Profile Signer* para la identidad que
   firma.
 
+> **Public Trust es el único modelo que resuelve el bloqueo.** Smart App
+> Control solo acepta certificados emitidos por una CA del *Microsoft Root
+> Certificate Program*: un certificado de confianza privada, aunque esté
+> instalado en el equipo, no sirve ([confirmado por Microsoft](https://learn.microsoft.com/en-us/answers/questions/6071318/smart-app-control-sac-blocks-my-locally-developed)).
+> Private Trust está pensado para políticas de WDAC/App Control, no para
+> SmartScreen ni Smart App Control.
+
+#### Regiones con soporte
+
+Artifact Signing solo funciona en estas regiones. El **endpoint tiene que
+coincidir** con la región de la cuenta y del perfil; si no, la firma falla
+con un 403:
+
+| Región | Endpoint |
+|---|---|
+| Brazil South | `https://brazilsouth.codesigning.azure.net` |
+| Central US | `https://centralus.codesigning.azure.net` |
+| East US | `https://eastus.codesigning.azure.net` |
+| Japan East | `https://japaneast.codesigning.azure.net` |
+| Korea Central | `https://koreacentral.codesigning.azure.net` |
+| North Central US | `https://northcentralus.codesigning.azure.net` |
+| North Europe | `https://northeurope.codesigning.azure.net` |
+| Poland Central | `https://polandcentral.codesigning.azure.net` |
+| South Central US | `https://southcentralus.codesigning.azure.net` |
+| Switzerland North | `https://switzerlandnorth.codesigning.azure.net` |
+| West Central US | `https://westcentralus.codesigning.azure.net` |
+| West Europe | `https://westeurope.codesigning.azure.net` |
+| West US | `https://westus.codesigning.azure.net` |
+| West US 2 | `https://westus2.codesigning.azure.net` |
+| West US 3 | `https://westus3.codesigning.azure.net` |
+
+Para una empresa de Virginia o Illinois serving, `eastus` es la opción más
+cómoda (misma región que el resto de recursos de Azure).
+
 ### 3.2 Crear los recursos en Azure
+
+El script `scripts/setup-artifact-signing.ps1` hace todo lo automatizable
+(proveedor de recursos, extensión de la CLI, grupo de recursos, cuenta y
+perfil de certificado). La validación de identidad es el único paso que
+tiene que hacerse en el portal.
+
+```powershell
+# La primera vez: indica la region. El endpoint tiene que coincidir con ella.
+./scripts/setup-artifact-signing.ps1 -Region eastus `
+  -Account minutasaisigning -Profile minutasai
+```
+
+El script se detiene en el paso de la validación de identidad, que es el
+único que no tiene CLI. En el portal de Azure:
+
+1. **Artifact Signing Accounts** → `minutasaisigning` → **Identity
+   validations** → **New Identity** → *Organization* → *Public* → **New
+   organization validation**.
+2. Rellenar con los datos de **Infinite Computer Solutions**:
+   - *Organization Name*: Infinite Computer Solutions
+   - *Website url*: https://infinite.com
+   - *Primary Email*: el de una persona con dominio `infinite.com`
+   - *Business Identifier*: el número de constitución de la empresa
+   - *Street, City, State/Province, Postal code*: la dirección registrada
+     (Virginia o Illinois)
+3. Microsoft valida en 1 a 30 días hábiles. Cuando pase a *Completed*,
+   copiar el **Identity validation Id** y volver a ejecutar el script con:
+
+```powershell
+$env:ARTIFACT_SIGNING_IDENTITY_VALIDATION_ID = "<id>"
+./scripts/setup-artifact-signing.ps1 -Region eastus `
+  -Account minutasaisigning -Profile minutasai
+```
+
+Los comandos que hace el script, por si se prefers hacerlos a mano:
 
 ```bash
 # 1. Registrar el proveedor de recursos
 az provider register --namespace Microsoft.CodeSigning
 
-# 2. Crear el grupo de recursos y la cuenta (la region importa:
-#    el endpoint debe coincidir con la de la cuenta y el perfil)
-az group create --name minutasai-signing --location westeurope
-az artifact-signing create -n minutasaisigning -l westeurope -g minutasai-signing --sku Basic
+# 2. Crear el grupo de recursos y la cuenta (la region importa)
+az group create --name minutasai-signing --location eastus
+az artifact-signing create -n minutasaisigning -l eastus -g minutasai-signing --sku Basic
 
-# 3. Validacion de identidad: solo en el portal de Azure
-#    (Artifact Signing Accounts > Identity validations > New Identity > Public)
-#    Copia el "Identity validation Id" del portal.
-
-# 4. Crear el perfil de certificado
+# 3. Crear el perfil de certificado
 az artifact-signing certificate-profile create \
   -g minutasai-signing --account-name minutasaisigning \
   -n minutasai --profile-type PublicTrust \
@@ -106,12 +207,22 @@ Y como **variables** de GitHub (no son secretas):
 
 | Variable | Valor | Ejemplo |
 |---|---|---|
-| `ARTIFACT_SIGNING_ENDPOINT` | Endpoint regional | `https://westeurope.codesigning.azure.net` |
+| `ARTIFACT_SIGNING_ENDPOINT` | Endpoint regional | `https://eastus.codesigning.azure.net` |
 | `AZURE_ARTIFACT_SIGNING_ACCOUNT` | Nombre de la cuenta | `minutasaisigning` |
 | `AZURE_ARTIFACT_SIGNING_CERTIFICATE_PROFILE` | Nombre del perfil | `minutasai` |
 
 > El endpoint tiene que coincidir **exactamente** con la región donde se
 > crearon la cuenta y el perfil. Si no, la firma falla con un 403.
+
+El script `scripts/setup-github-secrets.ps1` crea los seis de una vez, leyendo
+los valores del entorno para que no queden en el historial del shell:
+
+```powershell
+$env:AZURE_CLIENT_ID = "<client-id>"
+$env:AZURE_TENANT_ID = "<tenant-id>"
+$env:AZURE_CLIENT_SECRET = "<secreto>"
+./scripts/setup-github-secrets.ps1 -Endpoint https://eastus.codesigning.azure.net
+```
 
 ### 3.4 Firmar en la compilación
 
