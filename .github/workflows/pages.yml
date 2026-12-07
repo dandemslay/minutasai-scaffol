@@ -2,9 +2,11 @@ name: pages
 
 # Publica la demo web (frontend sin backend de Tauri) en GitHub Pages.
 # El resultado vive en https://dandemslay.github.io/minutasai-scaffol/
+# Se dispara en `master`: la política de ramas del entorno `github-pages`
+# solo permite ese nombre (lo fija GitHub al habilitar Pages).
 on:
   push:
-    branches: [development]
+    branches: [master]
   workflow_dispatch:
 
 permissions:

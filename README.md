@@ -48,7 +48,7 @@ Signing, ver [docs/FIRMA-CODIGO.md](docs/FIRMA-CODIGO.md).
 ## Release con GitHub Actions
 - `ci.yml` corre en cada push y pull request: TypeScript, build del frontend, prueba de humo HTTP del bundle, `cargo check` y `cargo test`.
 - `release.yml` se dispara al subir un tag `v*` (por ejemplo `git tag v0.1.0 && git push --tags`): compila los instaladores NSIS y MSI, los publica en un release y adjunta `MinutasAI-portable.zip`.
-- `pages.yml` publica la demo web en GitHub Pages con cada push a `development` (la config de Pages del repo debe estar en modo "GitHub Actions").
+- `pages.yml` publica la demo web en GitHub Pages con cada push a `master` (que se mantiene sincronizado con `development`).
 - La guía para validar el resultado está en `docs/PRUEBA-DE-HUMO.md`.
 
 ## Notas
