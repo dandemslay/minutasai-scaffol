@@ -42,6 +42,8 @@ Estimaciones aproximadas para una persona. Marcar con [x] al completar.
 - [x] WebView2: runtime fijo o bootstrapper para Windows 10
 - [x] GitHub Actions: CI (tsc, cargo check y test) y release con instaladores y portable (solo Windows por ahora)
 - [x] Firma de código del .exe (opcional) — con Azure Artifact Signing; ver docs/FIRMA-CODIGO.md
+- [x] Infra de firma: scripts/setup-artifact-signing.ps1, scripts/setup-github-secrets.ps1, scripts/sign.ps1, diagnose-block.ps1 y pasos de firma en release.yml (probado con firmante stub y con certificado autofirmado)
+- [ ] Crear la cuenta de Azure Artifact Signing (bloqueado: hace falta suscripción en el tenant y la validación de identidad de Microsoft, 1-30 días hábiles — ver docs/FIRMA-CODIGO.md)
 - [ ] Ejecutar la prueba de humo en una VM limpia (guía en docs/PRUEBA-DE-HUMO.md)
 
 ## Fase 5 · Extras
