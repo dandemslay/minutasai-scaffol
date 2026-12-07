@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { invoke, isDemo, listen, onDragDrop, open, save } from "./backend";
 import { LANG_LABEL, LANGS } from "./i18n";
 import { I18nProvider, useI18n } from "./i18n-context";
 
@@ -756,15 +753,14 @@ function Shell() {
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    getCurrentWindow()
-      .onDragDropEvent((ev) => {
-        if (ev.payload.type !== "drop") return;
-        const path = ev.payload.paths.find((p) => MEDIA_RE.test(p));
-        if (path) {
-          setLastFile(path);
-          setTab("transcribir");
-        }
-      })
+    onDragDrop((paths) => {
+      if (disposed) return;
+      const path = paths.find((p) => MEDIA_RE.test(p));
+      if (path) {
+        setLastFile(path);
+        setTab("transcribir");
+      }
+    })
       .then((fn) => {
         if (disposed) fn();
         else unlisten = fn;
@@ -778,6 +774,22 @@ function Shell() {
 
   return (
     <>
+    {isDemo && (
+      <p className="demo-banner" role="status">
+        {t("demo.banner")}{" "}
+        <a
+          href="https://github.com/dandemslay/minutasai-scaffol/blob/development/docs/GUIA-DE-USUARIO.md"
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t("demo.manual")}
+        </a>
+        {" · "}
+        <a href="https://github.com/dandemslay/minutasai-scaffol/releases" target="_blank" rel="noreferrer">
+          {t("demo.download")}
+        </a>
+      </p>
+    )}
     <div className="shell">
       <nav aria-label={t("app.steps")}>
         <h1>{t("app.title")}</h1>

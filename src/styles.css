@@ -61,6 +61,10 @@ label.check { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; c
 label.check input { width: auto; margin: 0; }
 label.check span { line-height: 1.4; }
 @media (max-width: 640px) { .shell { grid-template-columns: 1fr; } nav { border-right: 0; border-bottom: 1px solid var(--line); } main { padding: 24px; } }
+/* Sin desborde horizontal en pantallas estrechas (importante en la demo web). */
+main { min-width: 0; }
+select { width: 100%; }
+.row.two > * { min-width: 0; }
 .row { display: flex; align-items: center; gap: 12px; margin: 16px 0; }
 .progress { display: flex; align-items: center; gap: 12px; margin: 16px 0; }
 .progress .bar { flex: 1; height: 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); overflow: hidden; }
@@ -78,6 +82,10 @@ nav button.side { display: block; margin-top: 16px; padding: 14px 8px 10px; bord
 label.lang { display: grid; gap: 6px; margin: 12px 0 0; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 label.lang select { font-size: 13px; padding: 6px 8px; text-transform: none; letter-spacing: normal; }
 .print-area { display: none; }
+/* Banner de la versión web (demo en GitHub Pages). */
+.demo-banner { margin: 0; padding: 10px 16px; font-size: 13px; text-align: center; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border-bottom: 1px solid var(--line); }
+.demo-banner a { color: var(--accent); font-weight: 600; }
+.demo-banner + .shell { min-height: calc(100vh - 41px); }
 @media print {
   .shell { display: none; }
   .print-area { display: block; white-space: pre-wrap; font-size: 12pt; line-height: 1.5; color: #000; background: #fff; }

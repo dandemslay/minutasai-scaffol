@@ -44,6 +44,8 @@ Estimaciones aproximadas para una persona. Marcar con [x] al completar.
 - [x] Firma de código del .exe (opcional) — con Azure Artifact Signing; ver docs/FIRMA-CODIGO.md
 - [x] Infra de firma: scripts/setup-artifact-signing.ps1, scripts/setup-github-secrets.ps1, scripts/sign.ps1, diagnose-block.ps1 y pasos de firma en release.yml (probado con firmante stub y con certificado autofirmado)
 - [ ] Crear la cuenta de Azure Artifact Signing (bloqueado: hace falta suscripción en el tenant y la validación de identidad de Microsoft, 1-30 días hábiles — ver docs/FIRMA-CODIGO.md)
+- [x] Demo web en GitHub Pages (mismo frontend con backend simulado; grabación y transcripción de ejemplo — pages.yml)
+- [x] Guía de usuario en español e inglés (docs/GUIA-DE-USUARIO.md y docs/USER-GUIDE.md)
 - [ ] Ejecutar la prueba de humo en una VM limpia (guía en docs/PRUEBA-DE-HUMO.md)
 
 ## Fase 5 · Extras

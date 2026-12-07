@@ -7,6 +7,8 @@ App de escritorio (Tauri 2 + React) que graba el audio del sistema, lo transcrib
 - Historial de grabaciones en SQLite, con búsqueda por texto dentro de las transcripciones.
 - Interfaz en español e inglés, con selector de idioma en la barra lateral.
 - También transcribe con Whisper en la nube (Groq, Hugging Face, OpenAI) usando los tokens de Ajustes. El audio sale del equipo en ese modo.
+- **Demo web** en <https://dandemslay.github.io/minutasai-scaffol/> (misma interfaz en el navegador, con grabación y transcripción simuladas).
+- **Guía de usuario**: [docs/GUIA-DE-USUARIO.md](docs/GUIA-DE-USUARIO.md) (español) · [docs/USER-GUIDE.md](docs/USER-GUIDE.md) (English).
 - Pendiente: macOS y Linux, GPU, separación por hablante y ejecutar la prueba de humo (ver BACKLOG.md). Diagramas en docs/DIAGRAMAS.md.
 
 ## Requisitos (Windows)
@@ -46,6 +48,7 @@ Signing, ver [docs/FIRMA-CODIGO.md](docs/FIRMA-CODIGO.md).
 ## Release con GitHub Actions
 - `ci.yml` corre en cada push y pull request: TypeScript, build del frontend, prueba de humo HTTP del bundle, `cargo check` y `cargo test`.
 - `release.yml` se dispara al subir un tag `v*` (por ejemplo `git tag v0.1.0 && git push --tags`): compila los instaladores NSIS y MSI, los publica en un release y adjunta `MinutasAI-portable.zip`.
+- `pages.yml` publica la demo web en GitHub Pages con cada push a `development` (la config de Pages del repo debe estar en modo "GitHub Actions").
 - La guía para validar el resultado está en `docs/PRUEBA-DE-HUMO.md`.
 
 ## Notas

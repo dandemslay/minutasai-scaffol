@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./backend";
 import { LANGS, t, tError, type Lang, type MsgKey } from "./i18n";
 
 const STORAGE_KEY = "minutasai.lang";

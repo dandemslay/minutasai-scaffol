@@ -49,6 +49,11 @@ const es = {
   "record.transcribe": "Transcribir",
   "record.delete": "Borrar",
 
+  "demo.banner":
+    "Demo web: la grabación y la transcripción están simuladas; ningún archivo sale de tu navegador.",
+  "demo.manual": "Manual",
+  "demo.download": "Descargar la app",
+
   "transcribe.title": "Transcribir",
   "transcribe.description":
     "Usa tu última grabación o elige un audio o video. Todo se procesa en tu equipo.",
@@ -137,6 +142,8 @@ const es = {
   "error.invalidRoleName": "Nombre de rol inválido",
   "error.alreadyRecording": "Ya hay una grabación en curso",
   "error.noRecording": "No hay una grabación en curso",
+  "error.demoOnlyExport":
+    "En la demo web solo se puede exportar Markdown; la app de escritorio exporta DOCX y PDF",
 } as const;
 
 export type MsgKey = keyof typeof es;
@@ -174,6 +181,11 @@ const en: Record<MsgKey, string> = {
   "record.searchResultsOne": "1 match",
   "record.transcribe": "Transcribe",
   "record.delete": "Delete",
+
+  "demo.banner":
+    "Web demo: recording and transcription are simulated; no file leaves your browser.",
+  "demo.manual": "Manual",
+  "demo.download": "Download the app",
 
   "transcribe.title": "Transcribe",
   "transcribe.description":
@@ -263,6 +275,8 @@ const en: Record<MsgKey, string> = {
   "error.invalidRoleName": "Invalid role name",
   "error.alreadyRecording": "A recording is already in progress",
   "error.noRecording": "There is no recording in progress",
+  "error.demoOnlyExport":
+    "The web demo can only export Markdown; the desktop app exports DOCX and PDF",
 };
 
 /** Código de error de Rust → clave de traducción. */
@@ -286,6 +300,7 @@ const ERROR_CODES: Record<string, MsgKey> = {
   invalid_role_name: "error.invalidRoleName",
   already_recording: "error.alreadyRecording",
   no_recording: "error.noRecording",
+  demo_only_export: "error.demoOnlyExport",
 };
 
 const TABLE: Record<Lang, Record<MsgKey, string>> = { es, en };
