@@ -27,3 +27,8 @@ docx-rs = "0.4"
 whisper-rs = "=0.13.2"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 genpdfi = "0.2.7"
+
+[dev-dependencies]
+# `tauri::test` aporta un runtime simulado (sin ventana ni bucle de eventos)
+# para probar el inicio de grabación. Solo se activa al compilar las pruebas.
+tauri = { version = "2", features = ["test"] }

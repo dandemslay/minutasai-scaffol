@@ -14,6 +14,9 @@ type SearchHit = Recording & { excerpt: string; transcript_path: string };
 
 const MEDIA_RE = /\.(wav|mp3|m4a|flac|ogg|mp4|mkv|mov|webm)$/i;
 
+/** Valor que pide todos los micrófonos (debe coincidir con MIC_ALL en audio.rs). */
+const MIC_ALL = "@all";
+
 function fmt(total: number) {
   const m = Math.floor(total / 60);
   const s = total % 60;
@@ -38,9 +41,41 @@ function Recorder({
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState(0);
   const [withMic, setWithMic] = useState(false);
+  const [micDevice, setMicDevice] = useState("");
+  const [micDevices, setMicDevices] = useState<string[]>([]);
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearInterval(timer.current), []);
+
+  // Micrófonos detectados, para el desplegable de selección.
+  useEffect(() => {
+    let disposed = false;
+    invoke<string[]>("list_input_devices")
+      .then((d) => !disposed && setMicDevices(d))
+      .catch(() => {});
+    return () => {
+      disposed = true;
+    };
+  }, []);
+
+  // Si el micrófono falla a mitad de la grabación (se desconectó, lo toma
+  // otra app), Rust avisa con un código traducible.
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    listen<string>("recording-error", (ev) => {
+      if (!disposed) setError(tError(ev.payload));
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [tError]);
 
   // Nivel de audio en vivo (evento Rust, limitado a ~10/s).
   useEffect(() => {
@@ -113,7 +148,11 @@ function Recorder({
   async function start() {
     setError(null);
     try {
-      const path = await invoke<string>("start_recording", { withMic });
+      const path = await invoke<string>("start_recording", {
+        withMic,
+        // "" = micrófono por defecto; MIC_ALL = todos (mezcla).
+        micDevice: withMic ? micDevice || undefined : undefined,
+      });
       setFile(path);
       setSecs(0);
       setLevel(0);
@@ -188,6 +227,28 @@ function Recorder({
             />
             <span>{t("record.withMic")}</span>
           </label>
+          {withMic && (
+            <>
+              <label>
+                {t("record.micDevice")}
+                <select
+                  value={micDevice}
+                  onChange={(e) => setMicDevice(e.target.value)}
+                >
+                  <option value="">{t("record.micDefault")}</option>
+                  {micDevices.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                  <option value={MIC_ALL}>{t("record.micAll")}</option>
+                </select>
+              </label>
+              {micDevices.length === 0 && (
+                <p className="muted">{t("record.micNone")}</p>
+              )}
+            </>
+          )}
           <button className="btn rec" onClick={start}>{t("record.start")}</button>
         </>
       )}

@@ -80,7 +80,9 @@ straight to *Transcribe* to process an existing file.
 ## 4. Record (step 1)
 
 1. Check **Include the microphone** if you also want your own voice (it is
-   mixed with the system audio).
+   mixed with the system audio). A **Microphone** dropdown appears: pick
+   *Default microphone*, any detected microphone, or **All devices (mix)**
+   to record with several at once.
 2. Click **Start recording**. The clock starts, the level meter shows live
    volume, and the consent notice appears.
 3. **Tell the participants** the meeting is being recorded and get their
@@ -93,6 +95,10 @@ Details:
 - **Device change**: if you switch speakers or headphones mid-recording,
   the app reopens the capture on the new device and shows a notice; the
   recording does not stop.
+- **Microphone unavailable**: if the chosen microphone is not connected, is
+  in use by another application, or is not supported, the recording **does
+  not start** and the reason is shown in your language; uncheck the box or
+  pick another device and try again.
 - **History**: every recording appears with name, duration, and date. The
   **Transcribe** and **Delete** buttons act on each one.
 - **Search**: type in *Search the history* to find a recording by name or

@@ -53,6 +53,7 @@ fn start_recording(
     app: AppHandle,
     state: State<AppState>,
     with_mic: Option<bool>,
+    mic_device: Option<String>,
 ) -> Result<String, String> {
     let mut slot = state.recorder.lock().map_err(|e| e.to_string())?;
     if slot.is_some() {
@@ -65,8 +66,22 @@ fn start_recording(
         .map_err(|e| e.to_string())?
         .as_secs();
     let path = dir.join(format!("rec-{ts}.wav"));
-    *slot = Some(audio::start(path.clone(), app.clone(), with_mic.unwrap_or(false))?);
+    // Si el micrófono pedido no está disponible, `audio::start` falla aquí
+    // con un código traducible y NO se guarda ningún WAV: el usuario ve el
+    // motivo y puede desactivar el micrófono y reintentar.
+    *slot = Some(audio::start(
+        path.clone(),
+        app.clone(),
+        with_mic.unwrap_or(false),
+        mic_device,
+    )?);
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// Micrófonos detectados, para el desplegable de la interfaz.
+#[tauri::command]
+fn list_input_devices() -> Vec<String> {
+    audio::list_input_devices()
 }
 
 #[tauri::command]
@@ -205,6 +220,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             start_recording,
             stop_recording,
+            list_input_devices,
             get_lang,
             set_lang,
             history::list_recordings,

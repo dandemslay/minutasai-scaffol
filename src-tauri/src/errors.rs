@@ -15,6 +15,8 @@ pub fn err(code: &str, detail: impl std::fmt::Display) -> String {
 // Códigos de audio.
 pub const NO_OUTPUT_DEVICE: &str = "no_output_device";
 pub const NO_INPUT_DEVICE: &str = "no_input_device";
+pub const MIC_DEVICE_NOT_FOUND: &str = "mic_device_not_found";
+pub const MIC_OPEN_FAILED: &str = "mic_open_failed";
 pub const UNSUPPORTED_FORMAT: &str = "unsupported_format";
 pub const UNSUPPORTED_MIC_FORMAT: &str = "unsupported_mic_format";
 pub const AUDIO_THREAD_FAILED: &str = "audio_thread_failed";

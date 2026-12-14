@@ -79,7 +79,9 @@ directo a *Transcribir* para procesar un archivo existente.
 ## 4. Grabar (paso 1)
 
 1. Marca **Incluir el micrófono** si además quieres tu voz (se mezcla con el
-   audio del sistema).
+   audio del sistema). Al marcarlo aparece el desplegable **Micrófono**: elige
+   *Micrófono por defecto*, cualquier micrófono detectado, o **Todos los
+   dispositivos (mezcla)** para grabar con varios a la vez.
 2. Pulsa **Iniciar grabación**. El reloj arranca, el indicador de nivel
    muestra el volumen en vivo y aparece el aviso de consentimiento.
 3. **Avisa a los participantes** de que la reunión se está grabando y pide su
@@ -92,6 +94,10 @@ Detalles:
 - **Cambio de dispositivo**: si cambias el parlante o los auriculares durante
   la grabación, la app reabre la captura sobre el nuevo dispositivo y lo
   indica en pantalla; la grabación no se corta.
+- **Micrófono no disponible**: si el micrófono elegido no está conectado, lo
+  tiene ocupado otra aplicación o no soporta la app, la grabación **no se
+  inicia** y se muestra el motivo en tu idioma; desmarca la casilla o elige
+  otro dispositivo y vuelve a intentarlo.
 - **Historial**: cada grabación aparece con nombre, duración y fecha. Los
   botones **Transcribir** y **Borrar** actúan sobre cada una.
 - **Búsqueda**: escribe en *Buscar en el historial* para localizar una

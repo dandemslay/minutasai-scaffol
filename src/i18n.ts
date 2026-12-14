@@ -39,6 +39,10 @@ const es = {
   "record.start": "Iniciar grabación",
   "record.stop": "Detener grabación",
   "record.withMic": "Incluir el micrófono (se mezcla con el audio del sistema)",
+  "record.micDevice": "Micrófono",
+  "record.micDefault": "Micrófono por defecto",
+  "record.micAll": "Todos los dispositivos (mezcla)",
+  "record.micNone": "No se detectaron micrófonos",
   "record.deviceChanged": "Cambiaste de dispositivo de salida: la grabación sigue con {device}.",
   "record.file": "Archivo: {path}",
   "record.history": "Grabaciones anteriores",
@@ -123,6 +127,8 @@ const es = {
 
   "error.noOutputDevice": "No hay dispositivo de salida de audio",
   "error.noInputDevice": "No hay dispositivo de entrada de audio (micrófono)",
+  "error.micDeviceNotFound": "El micrófono seleccionado no está disponible",
+  "error.micOpenFailed": "No se pudo abrir el micrófono",
   "error.unsupportedFormat": "Formato de muestra no soportado",
   "error.unsupportedMicFormat": "Formato de muestra del micrófono no soportado",
   "error.audioThreadFailed": "El hilo de audio falló",
@@ -172,6 +178,10 @@ const en: Record<MsgKey, string> = {
   "record.start": "Start recording",
   "record.stop": "Stop recording",
   "record.withMic": "Include the microphone (mixed with the system audio)",
+  "record.micDevice": "Microphone",
+  "record.micDefault": "Default microphone",
+  "record.micAll": "All devices (mix)",
+  "record.micNone": "No microphones detected",
   "record.deviceChanged": "You changed the output device: recording continues with {device}.",
   "record.file": "File: {path}",
   "record.history": "Previous recordings",
@@ -256,6 +266,8 @@ const en: Record<MsgKey, string> = {
 
   "error.noOutputDevice": "No audio output device available",
   "error.noInputDevice": "No audio input device available (microphone)",
+  "error.micDeviceNotFound": "The selected microphone is not available",
+  "error.micOpenFailed": "Could not open the microphone",
   "error.unsupportedFormat": "Unsupported sample format",
   "error.unsupportedMicFormat": "Unsupported microphone sample format",
   "error.audioThreadFailed": "The audio thread failed",
@@ -283,6 +295,8 @@ const en: Record<MsgKey, string> = {
 const ERROR_CODES: Record<string, MsgKey> = {
   no_output_device: "error.noOutputDevice",
   no_input_device: "error.noInputDevice",
+  mic_device_not_found: "error.micDeviceNotFound",
+  mic_open_failed: "error.micOpenFailed",
   unsupported_format: "error.unsupportedFormat",
   unsupported_mic_format: "error.unsupportedMicFormat",
   audio_thread_failed: "error.audioThreadFailed",
@@ -348,6 +362,8 @@ function needsDetail(key: MsgKey): boolean {
     key === "error.providerError" ||
     key === "error.ffmpegFailed" ||
     key === "error.unsupportedFormat" ||
-    key === "error.unsupportedMicFormat"
+    key === "error.unsupportedMicFormat" ||
+    // El detalle es el nombre del micrófono que faltaba.
+    key === "error.micDeviceNotFound"
   );
 }

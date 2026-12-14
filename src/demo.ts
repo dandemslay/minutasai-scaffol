@@ -455,6 +455,9 @@ export async function handle(cmd: string, args: Record<string, any>): Promise<un
       return startRecording();
     case "stop_recording":
       return stopRecording();
+    case "list_input_devices":
+      // Micrófonos de mentira para probar el desplegable en la demo web.
+      return ["Micrófono integrado (demo)", "Auriculares USB (demo)"];
     case "list_models":
       return listModels();
     case "download_model":
