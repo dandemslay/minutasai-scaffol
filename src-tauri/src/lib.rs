@@ -12,9 +12,25 @@ use std::{
     sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::errors::{ALREADY_RECORDING, INVALID_ROLE_NAME, NO_RECORDING, err};
+
+/// Puente entre el grabador de audio (que no depende de Tauri) y la
+/// interfaz: traduce los avisos del audio a eventos de la aplicación.
+struct TauriSink {
+    app: AppHandle,
+}
+
+impl audio::EventSink for TauriSink {
+    fn level(&self, peak: f32) {
+        let _ = self.app.emit("audio-level", peak);
+    }
+
+    fn message(&self, event: &str, text: String) {
+        let _ = self.app.emit(event, text);
+    }
+}
 
 const DEFAULT_ROLES: [(&str, &str); 4] = [
     ("pm.md", include_str!("../../roles/pm.md")),
@@ -71,7 +87,7 @@ fn start_recording(
     // motivo y puede desactivar el micrófono y reintentar.
     *slot = Some(audio::start(
         path.clone(),
-        app.clone(),
+        std::sync::Arc::new(TauriSink { app: app.clone() }),
         with_mic.unwrap_or(false),
         mic_device,
     )?);

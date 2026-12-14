@@ -11,12 +11,31 @@ use std::{
     thread::JoinHandle,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter, Runtime};
-
 use crate::errors::{
     self, AUDIO_THREAD_FAILED, MIC_DEVICE_NOT_FOUND, MIC_OPEN_FAILED, NO_INPUT_DEVICE,
     NO_OUTPUT_DEVICE, UNSUPPORTED_FORMAT, UNSUPPORTED_MIC_FORMAT,
 };
+
+/// Destino de los avisos del grabador.
+///
+/// El módulo de audio no depende de Tauri: quien lo usa decide a dónde van
+/// los eventos. Así las pruebas pueden ejercitar el grabador sin arrastrar la
+/// cadena de ventanas de Windows, que en MSVC necesita el manifest de Common
+/// Controls v6 (sin él el proceso de pruebas ni arranca).
+pub trait EventSink: Send + Sync {
+    /// Nivel de audio actual, de 0 a 1.
+    fn level(&self, peak: f32);
+    /// Aviso con un mensaje de texto para la interfaz.
+    fn message(&self, event: &str, text: String);
+}
+
+/// Sumidero que descarta los avisos (se usa en las pruebas).
+pub struct NullSink;
+
+impl EventSink for NullSink {
+    fn level(&self, _peak: f32) {}
+    fn message(&self, _event: &str, _text: String) {}
+}
 
 /// Valor que envía la interfaz para pedir todos los dispositivos de entrada.
 const MIC_ALL: &str = "@all";
@@ -227,18 +246,15 @@ fn peak_i16(data: &[i16]) -> f32 {
 
 /// Emite `audio-level` (0..1) a la UI, como máximo cada 100 ms: el callback
 /// de cpal es en tiempo real y no debe saturar el canal de eventos.
-///
-/// Es genérico sobre el runtime para poder probarse con el runtime de
-/// pruebas de Tauri (sin ventana ni bucle de eventos).
-struct LevelReporter<R: Runtime> {
-    app: AppHandle<R>,
+struct LevelReporter {
+    sink: Arc<dyn EventSink>,
     last_ms: AtomicU64,
 }
 
-impl<R: Runtime> LevelReporter<R> {
-    fn new(app: AppHandle<R>) -> Self {
+impl LevelReporter {
+    fn new(sink: Arc<dyn EventSink>) -> Self {
         Self {
-            app,
+            sink,
             last_ms: AtomicU64::new(0),
         }
     }
@@ -258,14 +274,14 @@ impl<R: Runtime> LevelReporter<R> {
             .compare_exchange(prev, now, Ordering::Relaxed, Ordering::Relaxed)
             .is_ok()
         {
-            let _ = self.app.emit("audio-level", (peak.clamp(0.0, 1.0) * 100.0).round() / 100.0);
+            self.sink.level((peak.clamp(0.0, 1.0) * 100.0).round() / 100.0);
         }
     }
 }
 
-pub fn start<R: Runtime>(
+pub fn start(
     path: PathBuf,
-    app: AppHandle<R>,
+    sink: Arc<dyn EventSink>,
     with_mic: bool,
     mic_device: Option<String>,
 ) -> Result<Recorder, String> {
@@ -273,7 +289,7 @@ pub fn start<R: Runtime>(
     let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
     let p = path.clone();
     // cpal::Stream no es Send: vive y muere dentro de este hilo.
-    let handle = std::thread::spawn(move || run(p, stop_rx, ready_tx, app, with_mic, mic_device));
+    let handle = std::thread::spawn(move || run(p, stop_rx, ready_tx, sink, with_mic, mic_device));
     await_ready(ready_rx)?;
     Ok(Recorder { stop_tx, handle, path })
 }
@@ -289,15 +305,15 @@ fn await_ready(ready_rx: mpsc::Receiver<Result<(), String>>) -> Result<(), Strin
     Ok(())
 }
 
-fn run<R: Runtime>(
+fn run(
     path: PathBuf,
     stop_rx: mpsc::Receiver<()>,
     ready_tx: mpsc::Sender<Result<(), String>>,
-    app: AppHandle<R>,
+    sink: Arc<dyn EventSink>,
     with_mic: bool,
     mic_device: Option<String>,
 ) -> Result<(), String> {
-    let result = run_inner(&path, &stop_rx, &ready_tx, &app, with_mic, mic_device.as_deref());
+    let result = run_inner(&path, &stop_rx, &ready_tx, &sink, with_mic, mic_device.as_deref());
     if let Err(e) = &result {
         // Si el fallo ocurre antes de enviar `Ok` (p. ej. al abrir el
         // micrófono), el error real viaja por el mismo canal: sin esto
@@ -310,11 +326,11 @@ fn run<R: Runtime>(
     result
 }
 
-fn run_inner<R: Runtime>(
+fn run_inner(
     path: &PathBuf,
     stop_rx: &mpsc::Receiver<()>,
     ready_tx: &mpsc::Sender<Result<(), String>>,
-    app: &AppHandle<R>,
+    sink: &Arc<dyn EventSink>,
     with_mic: bool,
     mic_device: Option<&str>,
 ) -> Result<(), String> {
@@ -340,7 +356,7 @@ fn run_inner<R: Runtime>(
     let writer: Wav = Arc::new(Mutex::new(Some(
         hound::WavWriter::create(path, spec).map_err(|e| e.to_string())?,
     )));
-    let level = Arc::new(LevelReporter::new(app.clone()));
+    let level = Arc::new(LevelReporter::new(sink.clone()));
 
     // Micrófono (opcional): se prepara antes del loopback para no perder
     // las primeras muestras. Si el micrófono pedido no está disponible
@@ -349,7 +365,7 @@ fn run_inner<R: Runtime>(
     // desactivar el micrófono y reintentar.
     let mixer = with_mic.then(|| Arc::new(MicMixer::new(wav_format.sample_rate)));
     let mic_streams = match &mixer {
-        Some(mixer) => build_mic(&host, mixer, wav_format, app, mic_device)?,
+        Some(mixer) => build_mic(&host, mixer, wav_format, sink, mic_device)?,
         None => Vec::new(),
     };
 
@@ -389,7 +405,10 @@ fn run_inner<R: Runtime>(
             Ok(new_stream) => {
                 let _ = std::mem::replace(&mut system, new_stream);
                 current = name;
-                let _ = app.emit("recording-device-changed", device_name(&new_device));
+                sink.message(
+                    "recording-device-changed",
+                    device_name(&new_device).unwrap_or_default(),
+                );
             }
             Err(e) => {
                 eprintln!("No se pudo cambiar de dispositivo de salida: {e}");
@@ -426,11 +445,11 @@ pub fn list_input_devices() -> Vec<String> {
 }
 
 /// Prepara el stream de loopback sobre un dispositivo de salida.
-fn build_loopback<R: Runtime>(
+fn build_loopback(
     device: &cpal::Device,
     supported: &cpal::SupportedStreamConfig,
     writer: &Wav,
-    level: &Arc<LevelReporter<R>>,
+    level: &Arc<LevelReporter>,
     mixer: &Option<Arc<MicMixer>>,
     wav_format: WavFormat,
 ) -> Result<cpal::Stream, String> {
@@ -524,11 +543,11 @@ fn build_loopback<R: Runtime>(
 /// formato no soportado) se devuelve un error y NO se inicia la grabación:
 /// así el usuario ve el motivo real y puede desactivar el micrófono y
 /// reintentar.
-fn build_mic<R: Runtime>(
+fn build_mic(
     host: &cpal::Host,
     mixer: &Arc<MicMixer>,
     wav_format: WavFormat,
-    app: &AppHandle<R>,
+    sink: &Arc<dyn EventSink>,
     selection: Option<&str>,
 ) -> Result<Vec<cpal::Stream>, String> {
     let mut devices = host
@@ -559,7 +578,7 @@ fn build_mic<R: Runtime>(
             .default_input_config()
             .map_err(|e| errors::err(MIC_OPEN_FAILED, &e.to_string()))?;
         let label = device.name().unwrap_or_else(|_| "micrófono".into());
-        let built = mic_stream_for(&device, &supported, wav_format, mixer, app, &label);
+        let built = mic_stream_for(&device, &supported, wav_format, mixer, sink, &label);
         match built {
             Ok(Some(stream)) => streams.push(stream),
             Ok(None) => {
@@ -585,18 +604,18 @@ fn build_mic<R: Runtime>(
 /// Devuelve `None` si el formato de muestras del dispositivo no está
 /// soportado (los formatos habituales de WASAPI: f32, i16, u8, etc. sí lo
 /// están).
-fn mic_stream_for<R: Runtime>(
+fn mic_stream_for(
     device: &cpal::Device,
     supported: &cpal::SupportedStreamConfig,
     wav_format: WavFormat,
     mixer: &Arc<MicMixer>,
-    app: &AppHandle<R>,
+    sink: &Arc<dyn EventSink>,
     label: &str,
 ) -> Result<Option<cpal::Stream>, String> {
     // Cada formato de muestra necesita su propia instancia genérica.
     macro_rules! typed {
         ($t:ty) => {
-            mic_stream_typed::<$t, R>(device, supported, wav_format, mixer, app, label)?
+            mic_stream_typed::<$t>(device, supported, wav_format, mixer, sink, label)?
         };
     }
     let stream = match supported.sample_format() {
@@ -620,12 +639,12 @@ fn mic_stream_for<R: Runtime>(
 
 /// Crea el stream de captura para un tipo de muestra concreto, convirtiendo
 /// a f32 mono y remuestreando antes de encolarlo al mezclador.
-fn mic_stream_typed<T, R: Runtime>(
+fn mic_stream_typed<T>(
     device: &cpal::Device,
     supported: &cpal::SupportedStreamConfig,
     wav_format: WavFormat,
     mixer: &Arc<MicMixer>,
-    app: &AppHandle<R>,
+    sink: &Arc<dyn EventSink>,
     label: &str,
 ) -> Result<cpal::Stream, String>
 where
@@ -634,12 +653,12 @@ where
 {
     let channels = supported.channels().max(1) as usize;
     let label = label.to_string();
-    let app = app.clone();
+    let sink = sink.clone();
     let mixer = mixer.clone();
     let err_fn = move |e: cpal::StreamError| {
         eprintln!("Error en el micrófono «{label}»: {e}");
         // Aviso con código traducible: el stream dejó de capturar.
-        let _ = app.emit(
+        sink.message(
             "recording-error",
             format!("{MIC_OPEN_FAILED}: {e} (micrófono «{label}»)"),
         );
@@ -730,15 +749,13 @@ mod tests {
     /// sin enviar el error por el canal de aviso.
     #[test]
     fn start_reporta_el_error_real_del_micro_y_no_un_canal_cerrado() {
-        // Runtime de pruebas: no crea ventana ni bucle de eventos.
-        let app = tauri::test::mock_app();
         let dir = std::env::temp_dir().join("minutasai-test-mic");
         let _ = fs::create_dir_all(&dir);
         let path = dir.join("rec-test.wav");
 
         let result = start(
             path.clone(),
-            app.handle().clone(),
+            Arc::new(NullSink),
             true,
             Some("mic-que-no-existe".into()),
         );
