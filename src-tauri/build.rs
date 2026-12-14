@@ -12,17 +12,26 @@ fn main() {
 /// resource.rc) con `cargo:rustc-link-arg`, que aplica también a los tests.
 /// El linker avisa de hojas duplicadas al fundir los bins, pero el contenido
 /// es igual: la primera copia gana y el resultado es idéntico a un solo
-/// recurso. Solo existe `libresource.a` en la toolchain GNU: en MSVC (CI) no
-/// se emite nada y el comportamiento de CI no cambia.
+/// recurso. En GNU solo existe `libresource.a` y se añade con `link-arg` global.
+/// En MSVC, embed-resource emite `resource.lib` y lo enlaza SOLO a los bins
+/// (`rustc-link-arg-bin`): el harness de tests se quedaría sin manifest y, si
+/// arrastra la cadena wry (p. ej. `tauri::test::mock_app`), el .exe de tests
+/// falla al arrancar con `0xC0000139` (TaskDialogIndirect de comctl32 v5).
+/// `resource.lib` lo genera embed-resource durante esta misma ejecución, así
+/// que solo hay que pasárselo al test con `rustc-link-arg-tests`.
 fn link_resource_into_tests() {
     let Ok(out) = std::env::var("OUT_DIR") else { return };
     let archive = std::path::Path::new(&out).join("libresource.a");
-    if !archive.exists() {
+    if archive.exists() {
+        // Barras diagonales: el linker de windows-gnu no tolera `\` en args.
+        let p = archive.to_string_lossy().replace('\\', "/");
+        println!("cargo:rustc-link-arg={p}");
         return;
     }
-    // Barras diagonales: el linker de windows-gnu no tolera `\` en args.
-    let p = archive.to_string_lossy().replace('\\', "/");
-    println!("cargo:rustc-link-arg={p}");
+    let msvc = std::path::Path::new(&out).join("resource.lib");
+    if msvc.exists() {
+        println!("cargo:rustc-link-arg-tests={}", msvc.display());
+    }
 }
 
 /// El harness de `cargo test` se ejecuta desde OUT_DIR y necesita
