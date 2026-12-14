@@ -30,8 +30,10 @@ pub trait EventSink: Send + Sync {
 }
 
 /// Sumidero que descarta los avisos (se usa en las pruebas).
+#[cfg(test)]
 pub struct NullSink;
 
+#[cfg(test)]
 impl EventSink for NullSink {
     fn level(&self, _peak: f32) {}
     fn message(&self, _event: &str, _text: String) {}
@@ -315,13 +317,15 @@ fn run(
 ) -> Result<(), String> {
     let result = run_inner(&path, &stop_rx, &ready_tx, &sink, with_mic, mic_device.as_deref());
     if let Err(e) = &result {
+        // No dejamos un WAV vacío por medio. El borrado va ANTES del aviso:
+        // si fuera después, quien reciba el error podría encontrar todavía
+        // el archivo en disco (y la interfaz mostraría una grabación rota).
+        let _ = std::fs::remove_file(&path);
         // Si el fallo ocurre antes de enviar `Ok` (p. ej. al abrir el
         // micrófono), el error real viaja por el mismo canal: sin esto
         // start() solo vería "receiving on a closed channel" y el motivo
         // verdadero se perdía.
         let _ = ready_tx.send(Err(e.clone()));
-        // No dejamos un WAV vacío por medio.
-        let _ = std::fs::remove_file(&path);
     }
     result
 }
