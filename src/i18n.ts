@@ -43,6 +43,7 @@ const es = {
   "record.micDefault": "Micrófono por defecto",
   "record.micAll": "Todos los dispositivos (mezcla)",
   "record.micNone": "No se detectaron micrófonos",
+  "record.micNoneHint": "¿En una VM o escritorio remoto (RDP/Citrix/VDI)? Activa la regrabación de micrófono en el cliente y, si usas Bluetooth, conecta el auricular en modo Manos libres; revisa en Sonido que aparezca como dispositivo de entrada.",
   "record.deviceChanged": "Cambiaste de dispositivo de salida: la grabación sigue con {device}.",
   "record.file": "Archivo: {path}",
   "record.history": "Grabaciones anteriores",
@@ -182,6 +183,7 @@ const en: Record<MsgKey, string> = {
   "record.micDefault": "Default microphone",
   "record.micAll": "All devices (mix)",
   "record.micNone": "No microphones detected",
+  "record.micNoneHint": "On a VM or remote desktop (RDP/Citrix/VDI)? Enable microphone recording on the client and, if you use Bluetooth, connect the headset in Hands-free mode; check Sound settings to confirm it appears as an input device.",
   "record.deviceChanged": "You changed the output device: recording continues with {device}.",
   "record.file": "File: {path}",
   "record.history": "Previous recordings",
@@ -364,6 +366,9 @@ function needsDetail(key: MsgKey): boolean {
     key === "error.unsupportedFormat" ||
     key === "error.unsupportedMicFormat" ||
     // El detalle es el nombre del micrófono que faltaba.
-    key === "error.micDeviceNotFound"
+    key === "error.micDeviceNotFound" ||
+    // El detalle lista los endpoints que ve Windows (entradas/salidas):
+    // indispensable para saber si es una VM sin micrófono regrabado.
+    key === "error.noInputDevice"
   );
 }

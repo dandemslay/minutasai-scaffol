@@ -226,6 +226,7 @@ Pages, so you can look around and try it without installing anything.
 | *"This app has been blocked by your system administrator"* | AppLocker/WDAC policy | Have IT allow the install path, or sign the installer |
 | App won't open or blank screen | WebView2 missing | Run the full installer or install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) |
 | *"No audio output device available"* | No speakers/headphones connected | Connect an output device and retry |
+| *"No audio input device available"* / *"No microphones detected"* | VM/VDI without a redirected mic, or Bluetooth in A2DP-only mode | See [No microphone on a VM or remote desktop](#no-microphone-on-a-vm-or-remote-desktop-rdpcitrivdi) |
 | Recording is silent | Nothing was playing through the speakers | Play something while recording; check the output device |
 | *"Missing the token for this provider"* | No token in Settings | Save the provider's token in **Settings** |
 | *"The provider returned an error"* / model not found | The free model was renamed | Adjust **Base URL** and **model** in Settings |
@@ -237,6 +238,42 @@ Pages, so you can look around and try it without installing anything.
 
 To validate an installation step by step, follow
 [docs/PRUEBA-DE-HUMO.md](PRUEBA-DE-HUMO.md) (in Spanish).
+
+### No microphone on a VM or remote desktop (RDP/Citrix/VDI)
+
+*"No audio input device available (microphone)"* (or *"No microphones
+detected"*) while the meeting audio plays fine means **the VM sees no
+microphone at all**: your Bluetooth headset lives on the client and only
+reaches the VM if the client **redirects (records) it**.
+
+1. **Enable microphone recording on the client**:
+   - **RDP (mstsc)**: *Show options → Local Resources → Remote audio →
+     Remote audio recording → **Record from this computer***.
+   - **Azure Virtual Desktop (Windows App)**: session settings →
+     *Audio → Allow audio recording*.
+   - **Citrix Workspace**: *Preferences → Audio → Allow microphone
+     recording* (the HDX *Microphone audio redirection* policy must also
+     be enabled on the delivery group).
+   - **VMware Horizon**: *Client settings → Audio → Enable audio
+     recording*.
+2. **Bluetooth**: the headset pairs with the **client**, not the VM.
+   Connect it in **Hands-free (HFP)** mode — in A2DP-only mode it has no
+   microphone — and make it the **default recording device on the
+   client** (RDP redirects the default one).
+3. **Check inside the VM**: *Settings → System → Sound → Input* should
+   list something like *"Microphone (Remote Desktop Device Redirection)"*.
+   If it is **disabled**, enable it: only active inputs are listed.
+4. In MinutasAI, check **Include the microphone**: the dropdown will show
+   the redirected microphone, or **All devices (mix)** if there are
+   several.
+
+Meanwhile **you can keep recording system audio** (leave the microphone
+unchecked): on a VDI that captures the remote meeting audio — everyone
+else's voice — but not yours.
+
+The error carries a diagnostic in the form `in=<n> [names]; out=<n>
+[names]` listing every endpoint Windows sees: if `in=0` while `out>0`,
+the problem is the client's recording redirection, not MinutasAI.
 
 ## 10. Privacy and security
 

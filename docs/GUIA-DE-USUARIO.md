@@ -228,6 +228,7 @@ para poder verla y probarla sin instalar nada.
 | *"This app has been blocked by your system administrator"* | Política de AppLocker/WDAC | Que TI autorice la ruta, o firmar el instalador |
 | La app no abre o pantalla en blanco | Falta WebView2 | Ejecuta el instalador completo o instala [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) |
 | *"No hay dispositivo de salida de audio"* | Sin parlantes/auriculares conectados | Conecta un dispositivo de salida y reintenta |
+| *"No hay dispositivo de entrada de audio"* / *"No se detectaron micrófonos"* | VM/VDI sin micrófono regrabado, o Bluetooth en modo solo A2DP | Ver [En una VM o escritorio remoto](#en-una-vm-o-escritorio-remoto-rdpcitrivdi) |
 | La grabación queda en silencio | No estaba sonando nada por los parlantes | Reproduce algo mientras grabas; revisa el dispositivo de salida |
 | *"Falta el token de este proveedor"* | Sin token en Ajustes | Guarda el token del proveedor en **Ajustes** |
 | *"El proveedor respondió con un error"* / modelo inexistente | El modelo gratuito cambió de nombre | Ajusta **URL base** y **modelo** en Ajustes |
@@ -239,6 +240,44 @@ para poder verla y probarla sin instalar nada.
 
 Para validar una instalación paso a paso, sigue
 [docs/PRUEBA-DE-HUMO.md](PRUEBA-DE-HUMO.md).
+
+### En una VM o escritorio remoto (RDP/Citrix/VDI)
+
+*"No hay dispositivo de entrada de audio (micrófono)"* (o *"No se
+detectaron micrófonos"*) con el audio de la reunión sonando significa que
+**la VM no ve ningún micrófono**: tu Bluetooth/auricular está en el
+cliente y solo llega a la VM si el cliente lo **regraba**.
+
+1. **Activa la regrabación de micrófono en el cliente**:
+   - **RDP (mstsc)**: *Mostrar opciones → Recursos locales → Audio remoto →
+     Audio remoto para grabar → **Grabar desde esta computadora***.
+   - **Azure Virtual Desktop (Windows App)**: configuración de la sesión →
+     *Audio → Permitir grabación de audio*.
+   - **Citrix Workspace**: *Preferencias → Audio → Permitir regrabación de
+     micrófono* (además, la política HDX *Microphone audio redirection*
+     debe estar habilitada en el directorio de entrega).
+   - **VMware Horizon**: *Configuración de cliente → Audio → Habilitar
+     grabación de audio*.
+2. **Bluetooth**: el auricular se empareja con el **cliente**, no con la
+   VM. Conéctalo en modo **Manos libres (HFP)** —en modo solo A2DP no
+   tiene micrófono— y déjalo como **dispositivo de entrada predeterminado
+   en el cliente** (RDP regraba el predeterminado).
+3. **Comprueba dentro de la VM**: *Ajustes → Sistema → Sonido → Entrada*
+   debe aparecer algo como *"Micrófono (Remote Desktop Device
+   Redirection)"*. Si está **deshabilitado**, actívalo: solo se listan
+   entradas activas.
+4. En MinutasAI, marca **Incluir el micrófono**: el desplegable mostrará
+   el micrófono regrabado, o **Todos los dispositivos (mezcla)** si hay
+   varios.
+
+Mientras tanto **puedes seguir grabando el audio del sistema**
+(desmarca el micrófono): en una VDI eso captura el audio remoto de la
+reunión —la voz de los demás—, pero no la tuya.
+
+El error incluye un diagnóstico con el formato
+`in=<n> [nombres]; out=<n> [nombres]` con todos los endpoints que ve
+Windows: si `in=0` y `out>0`, el problema está en la regrabación del
+cliente, no en MinutasAI.
 
 ## 10. Privacidad y seguridad
 

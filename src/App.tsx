@@ -245,7 +245,10 @@ function Recorder({
                 </select>
               </label>
               {micDevices.length === 0 && (
-                <p className="muted">{t("record.micNone")}</p>
+                <>
+                  <p className="muted">{t("record.micNone")}</p>
+                  <p className="muted">{t("record.micNoneHint")}</p>
+                </>
               )}
             </>
           )}

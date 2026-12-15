@@ -547,6 +547,42 @@ fn build_loopback(
 /// formato no soportado) se devuelve un error y NO se inicia la grabación:
 /// así el usuario ve el motivo real y puede desactivar el micrófono y
 /// reintentar.
+/// Diagnóstico para el error `no_input_device`: qué endpoints de audio ve
+/// el sistema. En una VM/VDI con audio remoto suele haber salidas ("Remote
+/// Audio") pero ninguna entrada si el cliente no regraba el micrófono; el
+/// detalle lo deja claro de un vistazo para quien tenga que depurarlo.
+fn endpoints_diag(host: &cpal::Host) -> String {
+    fn collect_names(
+        devs: Result<impl Iterator<Item = cpal::Device>, cpal::DevicesError>,
+    ) -> Vec<String> {
+        devs.map(|it| it.filter_map(|d| d.name().ok()).collect())
+            .unwrap_or_default()
+    }
+    let inputs = collect_names(host.input_devices());
+    let outputs = collect_names(host.output_devices());
+    fmt_endpoints(&inputs, &outputs)
+}
+
+/// Formatea el resumen de endpoints (puro, para poderlo probar).
+///
+/// Neutro a propósito: el prefijo del error ya lo traduce la interfaz y los
+/// nombres de dispositivo son los del sistema, así el detalle sirve igual en
+/// español que en inglés. Ejemplo: `in=0; out=1 [Speakers (Remote Audio)]`.
+fn fmt_endpoints(inputs: &[String], outputs: &[String]) -> String {
+    let part = |label: &str, names: &[String]| {
+        if names.is_empty() {
+            format!("{label}={}", names.len())
+        } else {
+            format!("{label}={} [{}]", names.len(), names.join(", "))
+        }
+    };
+    format!(
+        "{}; {}",
+        part("in", inputs),
+        part("out", outputs)
+    )
+}
+
 fn build_mic(
     host: &cpal::Host,
     mixer: &Arc<MicMixer>,
@@ -554,9 +590,9 @@ fn build_mic(
     sink: &Arc<dyn EventSink>,
     selection: Option<&str>,
 ) -> Result<Vec<cpal::Stream>, String> {
-    let mut devices = host
-        .input_devices()
-        .map_err(|e| errors::err(NO_INPUT_DEVICE, &e.to_string()))?;
+    let mut devices = host.input_devices().map_err(|e| {
+        errors::err(NO_INPUT_DEVICE, format!("{e}; {}", endpoints_diag(host)))
+    })?;
 
     let targets: Vec<cpal::Device> = match selection {
         // Todos los dispositivos de entrada (mezcla).
@@ -568,10 +604,10 @@ fn build_mic(
         // Por defecto: el micrófono que elija el sistema.
         None => vec![host
             .default_input_device()
-            .ok_or_else(|| errors::err(NO_INPUT_DEVICE, "No hay micrófono disponible"))?],
+            .ok_or_else(|| errors::err(NO_INPUT_DEVICE, endpoints_diag(host)))?],
     };
     if targets.is_empty() {
-        return Err(errors::err(NO_INPUT_DEVICE, "No hay micrófono disponible"));
+        return Err(errors::err(NO_INPUT_DEVICE, endpoints_diag(host)));
     }
 
     // Con "todos" un dispositivo que falle no aborta la grabación entera.
@@ -598,7 +634,11 @@ fn build_mic(
         }
     }
     if streams.is_empty() {
-        return Err(errors::err(NO_INPUT_DEVICE, "No hay micrófono disponible"));
+        // Había dispositivos pero ninguno pudo abrirse (formato u ocupado).
+        return Err(errors::err(
+            NO_INPUT_DEVICE,
+            format!("ninguno pudo abrirse; {}", endpoints_diag(host)),
+        ));
     }
     Ok(streams)
 }
@@ -795,6 +835,27 @@ mod tests {
         drop(tx);
         let err = await_ready(rx).expect_err("el canal está cerrado");
         assert!(err.starts_with("audio_thread_failed: "), "llegó: {err}");
+    }
+
+    /// El detalle de `no_input_device` debe decir qué endpoints ve el
+    /// sistema: en una VM con audio remoto aparece la salida "Remote Audio"
+    /// y ninguna entrada, lo que indica que el cliente no regraba el micro.
+    #[test]
+    fn el_diagnostico_de_endpoints_lista_entradas_y_salidas() {
+        let solo_salida = fmt_endpoints(&[], &["Speakers (Remote Audio)".into()]);
+        assert_eq!(solo_salida, "in=0; out=1 [Speakers (Remote Audio)]");
+
+        let con_micro = fmt_endpoints(&["Microphone (Realtek)".into()], &[]);
+        assert_eq!(con_micro, "in=1 [Microphone (Realtek)]; out=0");
+
+        let vacio = fmt_endpoints(&[], &[]);
+        assert_eq!(vacio, "in=0; out=0");
+
+        let varios = fmt_endpoints(
+            &["Mic A".into(), "Mic B".into()],
+            &["Speakers".into(), "HDMI".into()],
+        );
+        assert_eq!(varios, "in=2 [Mic A, Mic B]; out=2 [Speakers, HDMI]");
     }
 
     #[test]
