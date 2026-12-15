@@ -55,6 +55,8 @@ const es = {
   "record.delete": "Borrar",
 
   "demo.banner":
+    "Versión web: la grabación y la transcripción (Whisper local) funcionan de verdad en tu navegador; ningún archivo sale de tu equipo.",
+  "demo.bannerSimulated":
     "Demo web: la grabación y la transcripción están simuladas; ningún archivo sale de tu navegador.",
   "demo.manual": "Manual",
   "demo.download": "Descargar la app",
@@ -98,6 +100,8 @@ const es = {
   "settings.deleteToken": "Eliminar token",
   "settings.tokenNote":
     "El token se guarda en el almacén de credenciales del sistema, no en la carpeta de la app.",
+  "settings.tokenNoteWeb":
+    "El token se guarda solo en este navegador y se envía únicamente al proveedor elegido. Se borra al limpiar los datos del sitio.",
   "settings.saved": "Ajustes guardados",
   "settings.tokenDeleted": "Token eliminado",
   "settings.providerCustom": "Personalizado",
@@ -149,6 +153,10 @@ const es = {
   "error.invalidRoleName": "Nombre de rol inválido",
   "error.alreadyRecording": "Ya hay una grabación en curso",
   "error.noRecording": "No hay una grabación en curso",
+  "error.shareSystemAudio":
+    "Debes marcar «Compartir el audio del sistema» al compartir la pantalla para grabar",
+  "error.systemAudioLost": "Se dejó de compartir el audio del sistema",
+  "error.micLost": "El micrófono se desconectó",
   "error.demoOnlyExport":
     "En la demo web solo se puede exportar Markdown; la app de escritorio exporta DOCX y PDF",
 } as const;
@@ -195,6 +203,8 @@ const en: Record<MsgKey, string> = {
   "record.delete": "Delete",
 
   "demo.banner":
+    "Web version: recording and transcription (local Whisper) really run in your browser; no file leaves your machine.",
+  "demo.bannerSimulated":
     "Web demo: recording and transcription are simulated; no file leaves your browser.",
   "demo.manual": "Manual",
   "demo.download": "Download the app",
@@ -238,6 +248,8 @@ const en: Record<MsgKey, string> = {
   "settings.deleteToken": "Delete token",
   "settings.tokenNote":
     "The token is stored in the system credential store, not in the app folder.",
+  "settings.tokenNoteWeb":
+    "The token is stored only in this browser and is sent only to the chosen provider. Clearing the site data deletes it.",
   "settings.saved": "Settings saved",
   "settings.tokenDeleted": "Token deleted",
   "settings.providerCustom": "Custom",
@@ -289,6 +301,10 @@ const en: Record<MsgKey, string> = {
   "error.invalidRoleName": "Invalid role name",
   "error.alreadyRecording": "A recording is already in progress",
   "error.noRecording": "There is no recording in progress",
+  "error.shareSystemAudio":
+    "Check “Share system audio” when sharing your screen to record the meeting",
+  "error.systemAudioLost": "System audio sharing stopped",
+  "error.micLost": "The microphone disconnected",
   "error.demoOnlyExport":
     "The web demo can only export Markdown; the desktop app exports DOCX and PDF",
 };
@@ -299,6 +315,9 @@ const ERROR_CODES: Record<string, MsgKey> = {
   no_input_device: "error.noInputDevice",
   mic_device_not_found: "error.micDeviceNotFound",
   mic_open_failed: "error.micOpenFailed",
+  share_system_audio: "error.shareSystemAudio",
+  system_audio_lost: "error.systemAudioLost",
+  mic_lost: "error.micLost",
   unsupported_format: "error.unsupportedFormat",
   unsupported_mic_format: "error.unsupportedMicFormat",
   audio_thread_failed: "error.audioThreadFailed",

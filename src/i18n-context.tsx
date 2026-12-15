@@ -49,6 +49,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // El atributo `lang` del `<html>` lo fija el HTML al cargar; aquí lo
+  // acompañamos cuando el usuario cambia de idioma. Sin esto un lector de
+  // pantalla (y el buscador) seguiría anunciando el idioma inicial.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
   const value = useMemo<I18nValue>(
     () => ({
       lang,

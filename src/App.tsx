@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke, isDemo, listen, onDragDrop, open, save } from "./backend";
+import { invoke, isDemo, isWebApp, listen, onDragDrop, open, save } from "./backend";
 import { LANG_LABEL, LANGS } from "./i18n";
 import { I18nProvider, useI18n } from "./i18n-context";
 
@@ -586,7 +586,8 @@ function SettingsPanel() {
         <button className="btn rec" onClick={saveAll}>{t("settings.save")}</button>
         {needsToken && hasToken && <button className="btn" onClick={removeToken}>{t("settings.deleteToken")}</button>}
       </div>
-      <p className="muted">{t("settings.tokenNote")}</p>
+      {/* En la versión web no hay almacén de credenciales: el token vive en el navegador. */}
+      <p className="muted">{t(isDemo ? "settings.tokenNoteWeb" : "settings.tokenNote")}</p>
       {msg && <p role="status">{msg}</p>}
       {error && <p className="error">{error}</p>}
     </section>
@@ -840,7 +841,9 @@ function Shell() {
     <>
     {isDemo && (
       <p className="demo-banner" role="status">
-        {t("demo.banner")}{" "}
+        {/* Sin APIs de audio (navegador antiguo o HTTP) no se puede grabar:
+            avisamos en vez de prometer grabación real. */}
+        {t(isWebApp ? "demo.banner" : "demo.bannerSimulated")}{" "}
         <a
           href="https://github.com/dandemslay/minutasai-scaffol/blob/development/docs/GUIA-DE-USUARIO.md"
           target="_blank"

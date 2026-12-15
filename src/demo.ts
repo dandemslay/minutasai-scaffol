@@ -108,7 +108,8 @@ export function listen(event: string, cb: Handler): () => void {
   return () => set!.delete(cb);
 }
 
-function emit(event: string, payload: unknown): void {
+/** Notifica a los suscriptores de `listen` (el bus es compartido con web/). */
+export function emit(event: string, payload: unknown): void {
   handlers.get(event)?.forEach((h) => h({ payload }));
 }
 
@@ -118,7 +119,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * Divide en frases por `.` `!` `?` seguidos de espacio (o fin del texto),
  * para no partir números como `0.1.0` ni siglas.
  */
-function sentences(text: string): string[] {
+export function sentences(text: string): string[] {
   const out: string[] = [];
   let buf = "";
   for (let i = 0; i < text.length; i += 1) {

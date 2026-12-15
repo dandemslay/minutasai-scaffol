@@ -1,13 +1,13 @@
 # MinutasAI
 
-App de escritorio (Tauri 2 + React) que graba el audio del sistema, lo transcribe con Whisper y genera minutas según el rol.
+App de escritorio (Tauri 2 + React) que graba el audio del sistema, lo transcribe con Whisper y genera minutas según el rol. Hay también una **versión web (PWA)** que hace lo mismo dentro del navegador.
 
 ## Estado actual
 - Fases 1 a 3 (a validar en Windows): grabar el audio de los parlantes (con opción de mezclar el micrófono), importar audio o video, convertir con ffmpeg, transcribir con Whisper local y generar la minuta según el rol con un LLM compatible con OpenAI. Roles editables, exportación a .md, .docx y .pdf directo, y modo portable.
 - Historial de grabaciones en SQLite, con búsqueda por texto dentro de las transcripciones.
 - Interfaz en español e inglés, con selector de idioma en la barra lateral.
 - También transcribe con Whisper en la nube (Groq, Hugging Face, OpenAI) usando los tokens de Ajustes. El audio sale del equipo en ese modo.
-- **Demo web** en <https://dandemslay.github.io/minutasai-scaffol/> (misma interfaz en el navegador, con grabación y transcripción simuladas).
+- **Versión web (PWA)** en <https://dandemslay.github.io/minutasai-scaffol/>: graba el audio del sistema y el micrófono desde el navegador, transcribe con Whisper en WebAssembly/WebGPU (o con la API que elijas), exporta .md/.pdf/.docx en el cliente y se instala para usarse sin conexión.
 - **Guía de usuario**: [docs/GUIA-DE-USUARIO.md](docs/GUIA-DE-USUARIO.md) (español) · [docs/USER-GUIDE.md](docs/USER-GUIDE.md) (English).
 - Pendiente: macOS y Linux, GPU, separación por hablante y ejecutar la prueba de humo (ver BACKLOG.md). Diagramas en docs/DIAGRAMAS.md.
 
@@ -48,7 +48,7 @@ Signing, ver [docs/FIRMA-CODIGO.md](docs/FIRMA-CODIGO.md).
 ## Release con GitHub Actions
 - `ci.yml` corre en cada push y pull request: TypeScript, build del frontend, prueba de humo HTTP del bundle, `cargo check` y `cargo test`.
 - `release.yml` se dispara al subir un tag `v*` (por ejemplo `git tag v0.1.0 && git push --tags`): compila los instaladores NSIS y MSI, los publica en un release y adjunta `MinutasAI-portable.zip`.
-- `pages.yml` publica la demo web en GitHub Pages con cada push a `master` (que se mantiene sincronizado con `development`).
+- `pages.yml` publica la versión web (PWA) en GitHub Pages con cada push a `master` (que se mantiene sincronizado con `development`).
 - La guía para validar el resultado está en `docs/PRUEBA-DE-HUMO.md`.
 
 ## Notas

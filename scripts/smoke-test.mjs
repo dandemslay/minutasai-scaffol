@@ -89,9 +89,33 @@ try {
     throw new Error("JavaScript bundle is missing one of the interface languages");
   }
 
+  // La PWA: manifiesto (para poder instalarse) y service worker (para abrirse
+  // sin conexión). Si desaparecen, nadie lo notaría hasta que un usuario lo
+  // intenta, así que los comprobamos aquí.
+  const manifestHref = html.match(/<link[^>]+rel="manifest"[^>]+href="([^"]+)"/)?.[1];
+  if (!manifestHref) {
+    throw new Error("Built app HTML is missing its web app manifest link");
+  }
+  const manifestResponse = await fetch(new URL(manifestHref, origin));
+  if (!manifestResponse.ok) {
+    throw new Error(`Web app manifest returned HTTP ${manifestResponse.status}`);
+  }
+  const manifestType = manifestResponse.headers.get("content-type") ?? "";
+  if (!manifestType.includes("json")) {
+    throw new Error(`Web app manifest has an unusable content type: ${manifestType}`);
+  }
+  const manifest = await manifestResponse.json();
+  if (!manifest.start_url || !Array.isArray(manifest.icons) || manifest.icons.length === 0) {
+    throw new Error("Web app manifest is missing start_url or icons");
+  }
+  const swResponse = await fetch(new URL("sw.js", origin));
+  if (!swResponse.ok) {
+    throw new Error(`Service worker returned HTTP ${swResponse.status}`);
+  }
   const codeCount = checkErrorCodes();
   const keyCount = checkSameKeys();
   console.log(`i18n check passed (${codeCount} error codes, ${keyCount} translated keys).`);
+  console.log(`PWA check passed (manifest with ${manifest.icons.length} icons, service worker).`);
   console.log("Frontend runtime smoke test passed.");
 } finally {
   if (server.exitCode === null) {

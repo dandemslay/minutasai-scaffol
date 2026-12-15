@@ -4,7 +4,7 @@ Guía completa para usar MinutasAI en Windows: grabar una reunión, transcribirl
 y generar la minuta según el rol. Disponible también en
 [English](USER-GUIDE.md).
 
-- **Demo web**: <https://dandemslay.github.io/minutasai-scaffol/>
+- **Versión web (PWA)**: <https://dandemslay.github.io/minutasai-scaffol/>
 - **Descargas**: <https://github.com/dandemslay/minutasai-scaffol/releases>
 - **Código**: <https://github.com/dandemslay/minutasai-scaffol>
 
@@ -188,36 +188,69 @@ En **Ajustes** defines con qué IA se escribe la minuta:
    texto plano. Con **Eliminar token** lo borras.
 4. Los proveedores **locales** (Ollama, LM Studio) no necesitan token.
 
-## 8. Versión web (demo)
+## 8. Versión web (PWA)
 
 <https://dandemslay.github.io/minutasai-scaffol/>
 
-Es la misma interfaz compilada para el navegador, publicada en GitHub Pages,
-para poder verla y probarla sin instalar nada.
+Es la misma aplicación compilada para el navegador y publicada en GitHub
+Pages. Se puede **instalar** como una app más (icono propio, ventana
+independiente) y queda **cacheada para abrirse sin conexión**.
 
-**Sí funciona en la demo:**
+### Grabación real en el navegador
 
-- Navegar por los tres pasos y Ajustes.
-- El selector de idioma (es/en) y la persistencia entre recargas.
-- La búsqueda en el historial y el borrado de grabaciones de ejemplo.
-- La creación, edición e importación de roles (se guardan en tu navegador).
-- El flujo completo de transcripción y minuta **simulado** con datos de
-  ejemplo, incluida la barra de progreso.
-- Exportar la minuta a **Markdown** (se descarga el archivo) e imprimirla.
+- **Audio del sistema**: al pulsar *Iniciar grabación* el navegador pide
+  compartir pantalla y **debes marcar «Compartir el audio del sistema»**;
+  si no, la app lo indica. En Windows y Linux captura todo lo que suena en
+  el equipo (incluido el audio de una VDI o de una llamada); en macOS e iOS
+  solo el de la pestaña elegida.
+- **Micrófono**: opcional (casilla *Incluir el micrófono*), mezclado con el
+  audio del sistema. Se puede elegir un micrófono concreto o *Todos los
+  dispositivos* (mezcla), igual que en la app de escritorio.
+- El audio se guarda como WAV de 16 kHz en tu navegador (IndexedDB) y
+  aparece en el historial, listo para buscar y transcribir.
+- Si algo falla verás el motivo exacto, con el mismo diagnóstico
+  `in=…; out=…` que la app de escritorio (para distinguir «la VM no tiene
+  micrófono» de «no hay nada»).
 
-**Está simulado o no disponible:**
+### Transcripción local con Whisper
 
-- La **grabación**: el reloj, el medidor de nivel y el historial funcionan,
-  pero no se captura audio real.
-- La **transcripción**: devuelve una transcripción de ejemplo; no procesa tu
-  archivo.
-- La **generación con IA**: produce una minuta de ejemplo; no llama a ningún
-  proveedor.
-- Exportar **.docx** y **.pdf**: muestra un aviso; en la demo solo se puede
-  exportar Markdown.
-- El token que escribas **no se envía a ningún sitio** (la demo solo guarda
-  que existe) y ningún archivo sale de tu navegador: todo vive en el
-  `localStorage`.
+- Los modelos se descargan la primera vez que se usan (decenas o cientos
+  de megas según el modelo; *Tiny* es el más pequeño) y quedan en la caché
+  del navegador: después **el audio no sale de tu equipo**.
+- Se ejecuta con **WebGPU** si el navegador la tiene y con **WebAssembly**
+  si no. En una VDI sin GPU acelerada funciona, pero más lento.
+
+### Minutas e IA
+
+- **Markdown, PDF y Word (.docx)** se generan en tu navegador y se
+  descargan: no interviene ningún servidor.
+- Para la minuta con IA, configura el proveedor en *Ajustes* y pega su
+  token: se guarda solo en tu navegador y se envía únicamente a ese
+  proveedor. El proveedor debe permitir llamadas desde el navegador
+  (CORS); si no lo permite, la app te lo dirá. Alternativa: un proveedor
+  local como Ollama o LM Studio.
+
+### Instalarla y usarla sin conexión
+
+1. Abre el enlace en Chrome, Edge o Firefox.
+2. Pulsa el icono de instalación de la barra de direcciones (o *Instalar
+   aplicación* en el menú).
+3. A partir de ese momento se abre en su propia ventana y ya está cacheada:
+   puedes abrirla sin red. Los modelos de Whisper se descargan en el primer
+   uso, así que si quieres transcribir sin conexión, descárgalos antes de
+   perder la red (el botón *Descargar* de la lista de modelos).
+
+### Límites de la versión web
+
+- En **macOS e iOS** el audio del sistema solo se captura de la pestaña
+  compartida (limitación del navegador); para grabar la llamada completa
+  usa la app de escritorio.
+- Necesitas HTTPS para que el navegador permita compartir pantalla y
+  micrófono (GitHub Pages lo cumple). Si abres la página por **HTTP** en una
+  red local, o usas un navegador sin APIs de audio, verás el aviso de *demo*
+  y la grabación queda simulada.
+- El almacenamiento lo gestiona el navegador: borrar los datos del sitio
+  borra grabaciones, modelos y tokens.
 
 ## 9. Solución de problemas
 
@@ -236,7 +269,7 @@ para poder verla y probarla sin instalar nada.
 | Transcripción muy lenta | Modelo grande en CPU | Usa `small` o un motor en la nube |
 | *"ffmpeg falló"* | Falta el sidecar | `./scripts/fetch-ffmpeg.ps1` y reinstala |
 | Error al guardar el PDF | Sin fuente Segoe UI/Arial | Windows debería tenerlas; revisa `C:\Windows\Fonts` |
-| La demo web no carga | Caché del navegador | Recarga con Ctrl+Shift+R |
+| La versión web no carga | Caché del navegador | Recarga con Ctrl+Shift+R |
 
 Para validar una instalación paso a paso, sigue
 [docs/PRUEBA-DE-HUMO.md](PRUEBA-DE-HUMO.md).
@@ -289,7 +322,9 @@ cliente, no en MinutasAI.
   ni en la carpeta portable).
 - **Consentimiento**: la app muestra el aviso de grabación de forma
   persistente; la responsabilidad de avisar a los participantes es tuya.
-- La **demo web** no envía nada: vive en el navegador y usa `localStorage`.
+- La **versión web** vive en tu navegador: las grabaciones y los modelos se
+  guardan en su almacenamiento (IndexedDB y caché) y un token solo sale
+  hacia el proveedor que elijas en Ajustes.
 
 ## 11. Dónde guarda los datos
 
@@ -305,6 +340,10 @@ cliente, no en MinutasAI.
 
 Los tokens **no** están en estas carpetas: viven en el almacén de
 credenciales de Windows.
+
+La **versión web** no usa esas carpetas: grabaciones y transcripciones viven
+en IndexedDB del navegador, los modelos de Whisper en su caché y los tokens
+en `localStorage`; todo se borra al limpiar los datos del sitio.
 
 ## 12. Más información
 

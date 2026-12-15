@@ -4,7 +4,7 @@ Complete guide to using MinutasAI on Windows: record a meeting, transcribe
 it, and generate role-based minutes. Also available in
 [Spanish](GUIA-DE-USUARIO.md).
 
-- **Web demo**: <https://dandemslay.github.io/minutasai-scaffol/>
+- **Web version (PWA)**: <https://dandemslay.github.io/minutasai-scaffol/>
 - **Downloads**: <https://github.com/dandemslay/minutasai-scaffol/releases>
 - **Source code**: <https://github.com/dandemslay/minutasai-scaffol>
 
@@ -187,35 +187,67 @@ Requires a provider configured in **Settings** (§7).
    plain text. **Delete token** removes it.
 4. **Local** providers (Ollama, LM Studio) need no token.
 
-## 8. Web version (demo)
+## 8. Web version (PWA)
 
 <https://dandemslay.github.io/minutasai-scaffol/>
 
-This is the same interface compiled for the browser, published on GitHub
-Pages, so you can look around and try it without installing anything.
+This is the same application compiled for the browser and published on
+GitHub Pages. You can **install** it like any other app (its own icon, its
+own window) and it stays **cached so it opens offline**.
 
-**What works in the demo:**
+### Real recording in the browser
 
-- Navigating the three steps and Settings.
-- The language switcher (es/en) and persistence across reloads.
-- History search and deleting the sample recordings.
-- Creating, editing, and importing roles (stored in your browser).
-- The full transcription and minutes flow **simulated** with sample data,
-  including the progress bars.
-- Exporting the minutes to **Markdown** (the file downloads) and printing.
+- **System audio**: when you press *Start recording* the browser asks to
+  share your screen and you **must tick “Share system audio”**, otherwise
+  the app tells you so. On Windows and Linux it captures everything the
+  machine plays (including the audio of a VDI or a call); on macOS and iOS
+  only the audio of the chosen tab.
+- **Microphone**: optional (the *Include the microphone* checkbox), mixed
+  with the system audio. You can pick a specific microphone or *All
+  devices* (mix), just like in the desktop app.
+- The audio is saved as a 16 kHz WAV in your browser (IndexedDB) and shows
+  up in the history, ready to search and transcribe.
+- If something fails you get the exact reason, with the same
+  `in=…; out=…` diagnosis as the desktop app (to tell “this VM has no
+  microphone” from “there is nothing”).
 
-**Simulated or unavailable:**
+### Local transcription with Whisper
 
-- **Recording**: the clock, level meter, and history work, but no real
-  audio is captured.
-- **Transcription**: returns a sample transcript; your file is not
-  processed.
-- **AI generation**: produces sample minutes; no provider is called.
-- Exporting **.docx** and **.pdf**: shows a notice; only Markdown export
-  is available in the demo.
-- Any token you type is **never sent anywhere** (the demo only records
-  that it exists), and no file leaves your browser: everything lives in
-  `localStorage`.
+- The models are downloaded the first time you use them (tens or hundreds
+  of megabytes depending on the model; *Tiny* is the smallest) and stay in
+  the browser cache: after that **your audio never leaves your machine**.
+- They run on **WebGPU** when the browser has it, and on **WebAssembly**
+  otherwise. On a VDI without GPU acceleration it works, just slower.
+
+### Minutes and AI
+
+- **Markdown, PDF and Word (.docx)** are generated in your browser and
+  downloaded: no server is involved.
+- For AI minutes, set the provider in *Settings* and paste its token: it is
+  stored only in your browser and sent only to that provider. The provider
+  must allow calls from the browser (CORS); if it does not, the app will
+  tell you. A local provider such as Ollama or LM Studio also works.
+
+### Install it and use it offline
+
+1. Open the link in Chrome, Edge or Firefox.
+2. Click the install icon in the address bar (or *Install app* in the
+   menu).
+3. From then on it opens in its own window and is already cached: you can
+   open it without a network. Whisper models are downloaded on first use,
+   so if you want to transcribe offline, download them before you lose the
+   connection (the *Download* button in the model list).
+
+### Limits of the web version
+
+- On **macOS and iOS** system audio is only captured from the shared tab
+  (browser limitation); use the desktop app to record the whole call.
+- You need HTTPS for the browser to allow screen and microphone sharing
+  (GitHub Pages provides it). If you open the page over **HTTP** on a local
+  network, or use a browser without the audio APIs, you will see the *demo*
+  notice and recording stays simulated.
+- Storage is managed by the browser: clearing the site data deletes
+  recordings, models and tokens.
 
 ## 9. Troubleshooting
 
@@ -234,7 +266,7 @@ Pages, so you can look around and try it without installing anything.
 | Transcription very slow | Large model on CPU | Use `small` or a cloud engine |
 | *"ffmpeg failed"* | Sidecar missing | `./scripts/fetch-ffmpeg.ps1` and reinstall |
 | PDF save error | Segoe UI/Arial font missing | Windows should have them; check `C:\Windows\Fonts` |
-| Web demo won't load | Browser cache | Hard-reload with Ctrl+Shift+R |
+| Web version won't load | Browser cache | Hard-reload with Ctrl+Shift+R |
 
 To validate an installation step by step, follow
 [docs/PRUEBA-DE-HUMO.md](PRUEBA-DE-HUMO.md) (in Spanish).
@@ -286,8 +318,9 @@ the problem is the client's recording redirection, not MinutasAI.
   never in the portable folder).
 - **Consent**: the app shows the recording notice persistently; telling the
   participants is your responsibility.
-- The **web demo** sends nothing: it runs in the browser and uses
-  `localStorage`.
+- The **web version** lives in your browser: recordings and models are
+  stored in its own storage (IndexedDB and cache), and a token is only sent
+  to the provider you choose in Settings.
 
 ## 11. Where data is stored
 
@@ -303,6 +336,10 @@ the problem is the client's recording redirection, not MinutasAI.
 
 Tokens are **not** in these folders: they live in the Windows credential
 store.
+
+The **web version** does not use those folders: recordings and transcripts
+live in the browser's IndexedDB, Whisper models in its cache, and tokens in
+`localStorage`; all of it is deleted when you clear the site data.
 
 ## 12. More information
 

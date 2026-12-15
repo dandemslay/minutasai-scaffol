@@ -1,6 +1,8 @@
 node_modules
 dist
 dist-portable
+# capturas y trazas de las pruebas con Playwright (MCP)
+.playwright-mcp/
 # archivos temporales de previews y auditorías
 docs/.tmp
 src-tauri/target
